@@ -36,7 +36,7 @@ Michal will order cables and connect ETH1 with ETH3 of the VN5620 (loopback betw
 
 ## Official Vector Linux driver (tried 2026-12-19)
 
-Installed in ubuntu2 with Michal's consent: vector-driver-base 26.40.10 and vector-driver-vn5650 26.40.18 (amd64,
+Installed in the test VM: vector-driver-base 26.40.10 and vector-driver-vn5650 26.40.18 (amd64,
 run through Rosetta; amd64 multiarch enabled, /etc/apt/sources.list.d/amd64.list, backup sources.list.bak-amd64).
 Firmware updates disabled in /etc/opt/vector/driver/drv.conf (DisableFirmwareUpdate, DisableBC2Update,
 DisableFpgaCCUpdate = 1). vector-hardware-service (.NET) not installed.
