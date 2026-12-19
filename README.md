@@ -92,6 +92,10 @@ are names of Vector Informatik GmbH; this project is independent of Vector.
 Never send flash or update commands to a device with modified tools: the bridges only use commands
 that load firmware into RAM and run the bus.
 
+## Roadmap
+
+Synchronization, trigger input, Ethernet and a hardware configuration tool: see `TODO.md`.
+
 ## License
 
 MIT, see `LICENSE`. Use it, change it, ship it.
