@@ -22,7 +22,7 @@ PEAK PCAN-USB  ─┘        pcand         └─ vcan4      ─┴─► socket
 |---|---|---|---|
 | VN1640A (4× CAN, CANpiggy) | `vn1640d` → vcan0..3 | receive + transmit | – |
 | VN7610 | `vn1640d -d VN7610` → vcan5 | receive + transmit | channel A: spy, normal, sync, coldstart; receive, transmit static slots |
-| VN5620 | `vn1640d -d VN5620` → vcan6 | receive + transmit | – (Ethernet not yet) |
+| VN5620 | `vn1640d -d VN5620` → vcan6 | receive + transmit | – (Ethernet: see below) |
 | VN7600 | `vn7600d` → vcan7..9 | receive + transmit | channel A: coldstart helper (starts a cluster alone), coldstart, sync, normal; receive |
 | PEAK PCAN-USB | `pcand` → vcan4 | receive + transmit | – |
 
@@ -37,6 +37,24 @@ slots of 16 bytes):
   `TX slot=5 data=11223344 [mode=cyclic|single]`, `STOP slot=5` (the slot then sends null frames).
 - Operating modes (`-M spy|normal|sync|cold|cold-helper`, key slot `-K`): `docs/flexray-modes.md`.
 - The command protocol is documented in `docs/vn7610-flexray-tx-re.md`.
+
+## Time synchronization
+
+Interfaces connected with the Vector SYNC cable share one time base (tested: VN1640A + VN7600):
+- `vn1640d -S 1000` makes the VN1640A send a sync pulse every second.
+- The bridges report pulses and frames with the device time; the `vnsync` service measures each
+  interface's drift and constant offset and re-stamps CAN **and FlexRay** frames onto the master's
+  clock (TCP 127.0.0.1:29621, status in `/run/vector/sync.json`).
+- Measured: the same CAN frame on VN1640A and VN7600 agrees within ±25 ns; FlexRay cycle jitter on the
+  common axis 30 ns. Vector specifies 1 µs.
+- BusTap for macOS, **Sync Setup**: connected interfaces, drift, offset, choice of the master,
+  compensation of the received time stamps. Details: `docs/sync.md`.
+
+## Ethernet (VN5620)
+
+Not available. The VN5620 only enables its Ethernet part after a cryptographic authentication by
+Vector's driver; this project does not reproduce it. Vector's own Linux driver supports the VN5650
+over an Ethernet host connection, not the VN5620 over USB. Details: `docs/ethernet.md`.
 
 ## Install (Ubuntu)
 
@@ -78,7 +96,7 @@ as they are plugged in (launchd: `mac/cz.slavik.vector-autoattach.plist`).
 | `vm/system/` | systemd units, defaults, udev rules |
 | `vm/scripts/` | install script, PEAK test tools |
 | `tools/` | firmware extraction from the Vector driver |
-| `docs/` | firmware, FlexRay command protocol |
+| `docs/` | firmware, FlexRay modes and command protocol, time sync, Ethernet status |
 | `linux/`, `mac/` | BusTap apps and Mac helper scripts |
 
 Some of the detailed notes in subfolders are in Czech.
@@ -95,7 +113,7 @@ that load firmware into RAM and run the bus.
 
 ## Roadmap
 
-Synchronization, trigger input, Ethernet and a hardware configuration tool: see `TODO.md`.
+Trigger input/output, a hardware configuration tool, K-Line, FlexRay restbus simulation: see `TODO.md`.
 
 ## License
 
