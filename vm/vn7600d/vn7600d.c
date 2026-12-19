@@ -183,6 +183,15 @@ static const char *poc_name(uint32_t s)
     }
 }
 
+// FlexRay frame with device time for vnsync (same 52 MHz counter as CAN, so both land on the common time base)
+static void ts_fr(const char *line, const uint8_t *e)
+{
+    if (ts_sock < 0) return;
+    char out[760];
+    snprintf(out, sizeof out, "%s t=%llu host=%llu", line, (unsigned long long)ts_unwrap(g32(e, 0x14)), mono_ns());
+    ts_send(out);
+}
+
 static void fr_event(const uint8_t *e, int sz, int tag)
 {
     char line[700];
@@ -200,7 +209,7 @@ static void fr_event(const uint8_t *e, int sz, int tag)
                          chn == 2 ? "B" : "A", tag == 0x81 ? "rx" : "txack",
                          e[0x1C] | e[0x1D] << 8, e[0x1E], e[0x18] | e[0x19] << 8, plen);
         for (int i = 0; i < plen && o < (int)sizeof line - 3; i++) o += snprintf(line + o, sizeof line - (size_t)o, "%02X", e[0x20 + i]);
-        fr_send(line);
+        fr_send(line); ts_fr(line, e);
     } else if (tag == 0x8E && sz >= 0x2C) {
         // spy frame, same layout as on the VN7610: +0x1E flags, +0x20 slot, +0x22 header CRC, +0x24 payload words,
         // +0x25 cycle, +0x26 channel mask, +0x28 frame CRC (24 bit), payload at +0x2C
@@ -210,7 +219,7 @@ static void fr_event(const uint8_t *e, int sz, int tag)
                          (chm & 2) && !(chm & 1) ? "B" : "A", e[0x20] | e[0x21] << 8, e[0x25], e[0x1E], plen,
                          e[0x22] | e[0x23] << 8, (unsigned)(e[0x28] | e[0x29] << 8 | e[0x2A] << 16));
         for (int i = 0; i < plen && o < (int)sizeof line - 3; i++) o += snprintf(line + o, sizeof line - (size_t)o, "%02X", e[0x2C + i]);
-        fr_send(line);
+        fr_send(line); ts_fr(line, e);
     } else if (tag == 0x8F && sz >= 0x1C) {
         snprintf(line, sizeof line, "FR VN7600 symbol 0x%02X", g32(e, 0x18));
         fr_send(line);

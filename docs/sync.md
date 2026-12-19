@@ -55,3 +55,13 @@ The master is the reference time base and can be any interface on the SYNC cable
 that generates the pulses, which is still the VN1640A (`vn1640d -S`). Checked: master VN7600 -> VN1640A drift +18.47 ppm,
 offset −672 ns (the mirror of the VN1640A-master values). Generating the pulses on another interface is not done yet
 (VN7600 pulse command not confirmed; VN7610/VN5620 would use 0x20072 like the VN1640A).
+
+### FlexRay on the common time base (2026-12-19)
+
+vn7600d sends its FlexRay frames (rx, txack, spy) to vnsync too, with the same 52 MHz counter as its CAN frames
+(+0x14 in both event types). vnsync re-stamps them like CAN: TCP 29621, `FR VN7600 A rx slot= ... t=<master ns> te=<epoch ns> sync=1`.
+Check over 8 s (1599 FlexRay cycles, VN7600 as coldstart node, master VN1640A): cycle period on the common axis
+4 999 883 ns (the VN7600 crystal is ~20 ppm off the VN1640A), standard deviation 30 ns. CAN frames in the same capture:
+VN1640A vs VN7600 within 651..678 ns before and 5 ns after the offset compensation. So CAN and FlexRay on one
+interface and CAN across interfaces are on one time base well inside Vector's 1 µs specification.
+Not covered: FlexRay on the VN7610 (not on the SYNC cable).

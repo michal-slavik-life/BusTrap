@@ -11,6 +11,7 @@ frames that both received from a shared bus. Results:
   /run/vector/sync.json            status (devices, connected, offset, drift, residual), rewritten every second
   TCP 127.0.0.1:29621              synced frame stream: one line per CAN frame with the time in master nanoseconds
                                    "CAN <dev> if=<vcan> id=<hex> dlc=N data=<hex> t=<master ns> te=<epoch ns> sync=0|1"
+                                   "FR <dev> A|B rx|txack|spy slot= cycle= ... data=<hex> t=<master ns> te=<epoch ns> sync=0|1"
                                    te = the same instant on the host's wall clock (CLOCK_REALTIME, like the kernel time
                                    stamps socketcand reports); sync=0 = device not on the SYNC cable (te = receive time)
 
@@ -69,6 +70,7 @@ class Sync:
             return
         kv = dict(x.split("=", 1) for x in f[2:] if "=" in x)
         now = time.monotonic_ns()
+        out = None
         with self.lock:
             d = self.get(f[1])
             d.last_seen_host = now
@@ -89,7 +91,9 @@ class Sync:
                 d.recent.append((host, key, ticks))
                 self.match_frame(d, host, key, ticks)
                 out = self.emit(d, kv, ticks)
-        if f[0] == "CAN":
+            elif f[0] == "FR" and "t" in kv:
+                out = self.emit_fr(d, line, int(kv["t"]), int(kv["host"]))
+        if f[0] in ("CAN", "FR") and out:
             self.broadcast(out)
 
     # ---- fit
@@ -188,6 +192,17 @@ class Sync:
                 t += off
             te, sync = self.to_epoch(t), 1
         return "CAN %s if=%s id=%s dlc=%s data=%s t=%d te=%d sync=%d\n" % (d.name, kv.get("if", ""), kv["id"], kv.get("dlc", "0"), kv.get("data", ""), t, te, sync)
+
+    def emit_fr(self, d, line, ticks, host):
+        """FlexRay frame line from the bridge, re-stamped like CAN frames (same device clock, same mapping)"""
+        base = " ".join(x for x in line.split() if not x.startswith(("t=", "host=")))
+        t = self.to_master(d, ticks)
+        if t is None or self.host_fit is None:
+            return "%s t=0 te=%d sync=0\n" % (base, host + (time.time_ns() - time.monotonic_ns()))
+        off = self.offset(d)
+        if off is not None:
+            t += off
+        return "%s t=%d te=%d sync=1\n" % (base, t, self.to_epoch(t))
 
     # ---- output
     def status(self):
