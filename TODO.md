@@ -29,3 +29,8 @@ A tool in the style of the Vector Hardware Config: one place to see and set up a
   configuration, and write `/etc/default/*` for the bridges.
 - Show bus state per channel (error counters, bus-off, FlexRay POC state).
 - Command line first, then a GUI page in BusTap.
+
+## 5. FlexRay operating modes
+Extend the FlexRay modes for ECU development: spy (asynchronous monitor), normal, sync node,
+coldstart node, coldstart helper for a bench with one ECU, wakeup; cluster configuration from
+FIBEX/ARXML, restbus simulation, fault injection. Design: `docs/flexray-modes.md`.
