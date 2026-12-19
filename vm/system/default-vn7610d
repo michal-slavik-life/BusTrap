@@ -1,0 +1,7 @@
+# Parametry pro vn7610d (VN7610 CAN -> vcan5); priklad: -b 250000 | -b 500000 -l 0 (listen-only)
+# FlexRay (kanal A) soucasne s CAN: -F <konfigurace clusteru>
+#   -M normal = pripojit se k bezicimu clusteru (vychozi; v laboratori cluster rozjizdi VN7600)
+#   -M cold   = startovaci ramec ve slotu 1 (potrebuje druhy coldstart uzel)
+#   -U HOST:PORT = FlexRay udalosti jako UDP textove radky (vychozi 127.0.0.1:29601)
+#   -T HOST:PORT = prikazy pro vysilani FlexRay (vychozi 127.0.0.1:29611): "TX slot=5 data=1122 [mode=cyclic|single]", "STOP slot=5"
+VN7610D_ARGS="-b 500000 -F /usr/local/share/vn7610d/fr10m5ms.cfg -M normal -U 127.0.0.1:29601 -T 127.0.0.1:29611"

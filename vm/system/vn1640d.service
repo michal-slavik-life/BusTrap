@@ -1,0 +1,18 @@
+[Unit]
+Description=Vector VN1640A -> SocketCAN bridge (vcan0..vcan3)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/vn1640d
+Environment=JCAN_FW_MAIN=/usr/local/share/vn1640d/main_fw.bin
+Environment=JCAN_FW_FPGA=/usr/local/share/vn1640d/fpga.bin
+ExecStartPre=/sbin/modprobe vcan
+ExecStartPre=/bin/sh -c 'for i in 0 1 2 3; do ip link show vcan$i >/dev/null 2>&1 || ip link add vcan$i type vcan; ip link set vcan$i up; done'
+ExecStart=/usr/local/bin/vn1640d $VN1640D_ARGS
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

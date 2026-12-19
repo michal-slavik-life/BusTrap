@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=BusTap
+GenericName=CAN Monitor
+Comment=CAN monitor and transmitter (Vector VN1640A, PEAK PCAN-USB)
+Exec=bustap
+Icon=bustap
+Terminal=false
+Categories=Development;Electronics;
+StartupWMClass=bustap

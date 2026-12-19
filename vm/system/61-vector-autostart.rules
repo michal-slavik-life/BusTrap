@@ -1,0 +1,15 @@
+# Vector interfacy: automaticky start/stop mostu po pripojeni do VM
+# VN1640A (1248:1071) -> vn1640d.service (vcan0..vcan3)
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1248", ATTR{idProduct}=="1071", RUN+="/usr/bin/systemctl --no-block start vn1640d.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="1248/1071/*", RUN+="/usr/bin/systemctl --no-block stop vn1640d.service"
+# VN7610 (1248:1300) -> vn7610d.service (vcan5)
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1248", ATTR{idProduct}=="1300", RUN+="/usr/bin/systemctl --no-block start vn7610d.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="1248/1300/*", RUN+="/usr/bin/systemctl --no-block stop vn7610d.service"
+# VN5620 (1248:1212) -> vn5620d.service (vcan6)
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1248", ATTR{idProduct}=="1212", RUN+="/usr/bin/systemctl --no-block start vn5620d.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="1248/1212/*", RUN+="/usr/bin/systemctl --no-block stop vn5620d.service"
+# VN7600 (1248:1030) -> vn7600d.service (vcan7..vcan9)
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1248", ATTR{idProduct}=="1030", RUN+="/usr/bin/systemctl --no-block start vn7600d.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="1248/1030/*", RUN+="/usr/bin/systemctl --no-block stop vn7600d.service"
+# ostatni Vector zarizeni jen do logu
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1248", ATTR{idProduct}!="1071", ATTR{idProduct}!="1300", ATTR{idProduct}!="1212", ATTR{idProduct}!="1030", RUN+="/usr/bin/logger -t vector-usb pripojeno 1248:$attr{idProduct} $attr{product}"

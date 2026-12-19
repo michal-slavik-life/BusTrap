@@ -1,0 +1,9 @@
+build/
+.cache/
+imgui.ini
+*.o
+*.d
+compile_commands.json
+*.markdown
+ref/
+.clangd

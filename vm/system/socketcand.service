@@ -1,0 +1,15 @@
+[Unit]
+Description=socketcand - vcan0..vcan9 pres TCP :29536 (pro macOS / python-can)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=/sbin/modprobe vcan
+ExecStartPre=/bin/sh -c 'for i in 0 1 2 3 4 5 6 7 8 9; do ip link show vcan$i >/dev/null 2>&1 || ip link add vcan$i type vcan; ip link set vcan$i up; done'
+ExecStart=/usr/local/bin/socketcand -i vcan0,vcan1,vcan2,vcan3,vcan4,vcan5,vcan6,vcan7,vcan8,vcan9 -l eth0 -p 29536 -n -e 0x1FFFFFFF
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

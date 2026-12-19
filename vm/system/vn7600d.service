@@ -1,0 +1,19 @@
+[Unit]
+Description=Vector VN7600 CAN1-3 -> SocketCAN bridge (vcan7..vcan9)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/vn7600d
+Environment="VN7600D_ARGS=-b 500000"
+ExecStartPre=/sbin/modprobe vcan
+ExecStartPre=/bin/sh -c 'for i in 7 8 9; do ip link show vcan$i >/dev/null 2>&1 || ip link add vcan$i type vcan; ip link set vcan$i up; done'
+# Firmware se nahrava do RAM VN7600 pri kazdem zapnuti zarizeni (blok z VN7600.sys, lokalne, nesirit):
+# /usr/local/share/vn7600d/vn7600_fwblock.bin
+ExecStart=/usr/local/bin/vn7600d $VN7600D_ARGS
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

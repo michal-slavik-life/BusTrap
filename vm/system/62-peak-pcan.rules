@@ -1,0 +1,4 @@
+# PEAK PCAN-USB (0c72:000c): pristup pro plugdev a automaticky start/stop pcand (vcan4)
+SUBSYSTEM=="usb", ATTR{idVendor}=="0c72", MODE="0660", GROUP="plugdev"
+ACTION=="add", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="0c72", ATTR{idProduct}=="000c", RUN+="/usr/bin/systemctl --no-block start pcand.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{PRODUCT}=="c72/c/*", RUN+="/usr/bin/systemctl --no-block stop pcand.service"

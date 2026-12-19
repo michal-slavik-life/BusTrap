@@ -1,0 +1,106 @@
+# BusTap: Vector CAN and FlexRay interfaces on Linux and macOS
+
+Vector VN1640A, VN7610, VN5620 and VN7600 interfaces have Windows drivers only. BusTap runs them
+on Linux: small user-space bridges talk to the devices over USB (libusb) and expose their CAN
+channels as SocketCAN interfaces (`vcan`). Everything that speaks SocketCAN works with them:
+can-utils, python-can, Wireshark, and the BusTap monitor apps for Linux and macOS.
+
+CAN and FlexRay run at the same time on one device, from one bridge process.
+
+```
+Vector VN1640A ─┐                      ┌─ vcan0..3   ─┐
+Vector VN7610  ─┤  USB   bridges       ├─ vcan5      ─┤   can-utils, python-can, Wireshark
+Vector VN5620  ─┼──────► vn1640d ──────┼─ vcan6      ─┼─► BusTap for Linux (Qt)
+Vector VN7600  ─┤        vn7600d       ├─ vcan7..9   ─┤
+PEAK PCAN-USB  ─┘        pcand         └─ vcan4      ─┴─► socketcand :29536 ─► BusTap for macOS
+                                           FlexRay: UDP text events and TX commands
+```
+
+## Status
+
+| Interface | Bridge | CAN | FlexRay |
+|---|---|---|---|
+| VN1640A (4× CAN, CANpiggy) | `vn1640d` → vcan0..3 | receive + transmit | – |
+| VN7610 | `vn1640d -d VN7610` → vcan5 | receive + transmit | channel A: receive, transmit static slots |
+| VN5620 | `vn1640d -d VN5620` → vcan6 | receive + transmit | – (Ethernet not yet) |
+| VN7600 | `vn7600d` → vcan7..9 | receive + transmit | channel A: coldstart, receive |
+| PEAK PCAN-USB | `pcand` → vcan4 | receive + transmit | – |
+
+Tested on Ubuntu 26.04 (arm64) in an [OrbStack](https://orbstack.dev) VM on a MacBook, with
+the devices passed through over USB. Any Linux with libusb should work.
+
+FlexRay (cluster configuration `vm/vn7600d/fr10m5ms.cfg`: 10 Mbit/s, 5 ms cycle, 60 static
+slots of 16 bytes):
+- Events as UDP text lines (VN7610 → 127.0.0.1:29601, VN7600 → 127.0.0.1:29600):
+  `FR VN7610 A rx slot=5 cycle=12 flags=0x0100 len=16 data=…` and `FR VN7610 status 0x02 NORMAL_ACTIVE`.
+- Transmit on the VN7610 with UDP text commands to 127.0.0.1:29611:
+  `TX slot=5 data=11223344 [mode=cyclic|single]`, `STOP slot=5` (the slot then sends null frames).
+- The command protocol is documented in `docs/vn7610-flexray-tx-re.md`.
+
+## Install (Ubuntu)
+
+```bash
+sudo apt install build-essential cmake git pkg-config libusb-1.0-0-dev can-utils \
+                 meson ninja-build libconfig-dev libsocketcan-dev
+# firmware from your own Vector driver installation, see docs/firmware.md
+python3 tools/vector-fw-extract.py vn1640a /path/to/vn1640.sys fw/
+python3 tools/vector-fw-extract.py vn7610  /path/to/vn7610.sys fw/
+python3 tools/vector-fw-extract.py vn7600  /path/to/VN7600.sys fw/
+sudo bash vm/scripts/install-all.sh fw/
+```
+
+The bridges start automatically when a device is plugged in (udev). Settings are in
+`/etc/default/vn1640d`, `vn7610d`, `vn5620d`, `vn7600d` (bit rate, listen-only, FlexRay).
+
+```bash
+candump vcan0          # receive on VN1640A CH1
+cansend vcan0 123#1122 # transmit
+```
+
+On a Mac, `mac/vector-autoattach.sh` passes Vector and PEAK devices into the OrbStack VM as soon
+as they are plugged in (launchd: `mac/cz.slavik.vector-autoattach.plist`).
+
+## Apps
+
+- `linux/`: BusTap for Linux (Python, PySide6): receive, cyclic transmit in the kernel (CAN_BCM),
+  DBC decoding, ASC and candump traces.
+- `mac/BusTap/`: BusTap for macOS (Swift, no third-party packages) over socketcand: DBC, E2E,
+  XCP/CCP with A2L, ASC/BLF/MF4/PCAP(NG)/candump traces.
+
+## Repository
+
+| Path | Content |
+|---|---|
+| `vm/vectord/` | `vn1640d` (VN1640A, VN7610, VN5620), fork of [jcan](https://github.com/ImArjunJ/jcan) (MIT) |
+| `vm/vn7600d/` | `vn7600d` (VN7600 CAN + FlexRay) |
+| `vm/pcand/` | `pcand` (PEAK PCAN-USB without the kernel driver) |
+| `vm/system/` | systemd units, defaults, udev rules |
+| `vm/scripts/` | install script, PEAK test tools |
+| `tools/` | firmware extraction from the Vector driver |
+| `docs/` | firmware, FlexRay command protocol |
+| `linux/`, `mac/` | BusTap apps and Mac helper scripts |
+
+Some of the detailed notes in subfolders are in Czech.
+
+## Not included
+
+The device firmware is Vector property and is not distributed here, neither in the source nor in
+the binaries. `tools/vector-fw-extract.py` reads it from the Vector driver you installed yourself.
+The USB protocol was worked out for interoperability. Vector, VN1640A, VN7610, VN5620 and VN7600
+are names of Vector Informatik GmbH; this project is independent of Vector.
+
+Never send flash or update commands to a device with modified tools: the bridges only use commands
+that load firmware into RAM and run the bus.
+
+## License
+
+MIT, see `LICENSE`. Use it, change it, ship it.
+
+## Contact
+
+BusTap is made by **Michal Slavik**, engineering services for automotive E/E development:
+project and program management from RFQ to SOP, CAN/FlexRay tooling and test setups,
+local AI and Linux infrastructure for engineering teams.
+
+Questions, support for other interfaces, or a project? Write to **michal@slavik.life** ·
+[michal.slavik.life](https://michal.slavik.life)

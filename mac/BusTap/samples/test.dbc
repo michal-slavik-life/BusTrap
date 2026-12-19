@@ -1,0 +1,30 @@
+VERSION ""
+
+NS_ :
+	CM_
+	VAL_
+
+BS_:
+
+BU_: Engine Gateway Tester
+
+BO_ 291 EngineData: 8 Engine
+ SG_ Rpm : 7|16@0+ (0.25,0) [0|16383.75] "rpm" Gateway,Tester
+ SG_ Temp : 16|8@1- (0.5,10) [-54|73.5] "degC" Gateway
+ SG_ Torque : 32|32@1- (1,0) [0|0] "Nm" Gateway
+ SG_ Gear : 24|4@1+ (1,0) [0|15] "" Gateway
+
+BO_ 2147485648 Status_Mux: 8 Gateway
+ SG_ Page M : 0|8@1+ (1,0) [0|255] "" Tester
+ SG_ Voltage m1 : 8|16@1+ (0.001,0) [0|65.535] "V" Tester
+ SG_ Counter m2 : 8|8@1+ (1,0) [0|255] "" Tester
+ SG_ Motorola12 : 23|12@0+ (1,0) [0|4095] "" Tester
+
+CM_ "Database comment with BO_ 999 Fake: 8 X inside";
+CM_ BO_ 291 "Engine values
+second line";
+CM_ SG_ 291 Rpm "Engine speed";
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 10000;
+BA_ "GenMsgCycleTime" BO_ 291 10;
+VAL_ 291 Gear 0 "Neutral" 1 "First" 15 "Invalid" ;
+SIG_VALTYPE_ 291 Torque : 1;

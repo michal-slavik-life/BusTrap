@@ -1,0 +1,2 @@
+# Parametry pro pcand (PEAK PCAN-USB -> vcan4); priklady: -b 250000 | -b 500000 -l (listen-only)
+PCAND_ARGS="-b 500000"

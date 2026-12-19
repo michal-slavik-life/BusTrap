@@ -1,0 +1,2 @@
+# Vector VN16xx (VID 1248) - pristup pro skupinu plugdev bez sudo
+SUBSYSTEM=="usb", ATTR{idVendor}=="1248", MODE="0660", GROUP="plugdev"

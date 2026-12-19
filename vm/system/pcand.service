@@ -1,0 +1,16 @@
+[Unit]
+Description=PEAK PCAN-USB -> SocketCAN bridge (vcan4)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/pcand
+ExecStartPre=/sbin/modprobe vcan
+ExecStartPre=/bin/sh -c 'ip link show vcan4 >/dev/null 2>&1 || ip link add vcan4 type vcan; ip link set vcan4 up'
+ExecStart=/usr/local/bin/pcand -i vcan4 $PCAND_ARGS
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

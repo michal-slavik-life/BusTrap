@@ -1,0 +1,2 @@
+# Volby pro vn5620d.service (VN5620 CAN -> vcan6), napr. -b 250000
+VN5620D_ARGS="-b 500000"

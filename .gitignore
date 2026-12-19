@@ -1,0 +1,24 @@
+# vendor packages, firmware and binaries (Vector proprietary / not redistributable)
+Drivers_officiel/
+mac/fw/
+mac/bin/
+vm/vectord/firmware/*.bin
+*.bin
+# build output
+*.app/
+.build/
+build/
+build-gui/
+# third-party sample A2L files (CSS Electronics)
+mac/BusTap/samples/ECU-sample-file-*.a2l
+.DS_Store
+*.orig
+.smbdelete*
+vm/vectord/.github/
+# Linux release output
+linux/dist/
+__pycache__/
+Driver_VN7600/
+Vector_Driver_Package_*/
+vector-driver-package_*.tar
+vector-linux_driver-package_*/

@@ -1,0 +1,19 @@
+[Unit]
+Description=Vector VN5620 CAN -> SocketCAN bridge (vcan6)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/vn5620d
+Environment="VN5620D_ARGS=-b 500000"
+ExecStartPre=/sbin/modprobe vcan
+ExecStartPre=/bin/sh -c 'ip link show vcan6 >/dev/null 2>&1 || ip link add vcan6 type vcan; ip link set vcan6 up'
+# Stejna binarka jako vn1640d: -d vyber zarizeni, -o 4 = zapojeny CAN je na hw kanalu 4, -v 6 = vcan6.
+# Firmware VN5620 je ve flash, nic se nenahrava.
+ExecStart=/usr/local/bin/vn1640d -d VN5620 -n 1 -o 4 -v 6 $VN5620D_ARGS
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

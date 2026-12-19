@@ -1,0 +1,6 @@
+# Volby pro vn7600d.service (VN7600 CAN1-3 -> vcan7-9), napr. -b 250000, -n 1, -l (jen poslech)
+# FlexRay (FR-piggy, kanal A): -F <konfigurace clusteru> zapne FlexRay soucasne s CAN.
+#   -M cold   = VN7600 sama rozjede cluster (E-Ray slot 1 + Fujitsu slot 2) - laborator bez ECU
+#   -M normal = jen se pripoji k existujicimu clusteru (realna sit s ECU)
+#   -U HOST:PORT = kam posilat FlexRay udalosti jako UDP textove radky (vychozi 127.0.0.1:29600)
+VN7600D_ARGS="-b 500000 -F /usr/local/share/vn7600d/fr10m5ms.cfg -M cold -U 127.0.0.1:29600"

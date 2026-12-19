@@ -1,0 +1,20 @@
+[Unit]
+Description=Vector VN7610 CAN -> SocketCAN bridge (vcan5)
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+EnvironmentFile=-/etc/default/vn7610d
+Environment=JCAN_FW_MAIN=/usr/local/share/vn7610d/vn7610_main_fw.bin
+Environment=JCAN_FW_FPGA=/usr/local/share/vn7610d/vn7610_fpga.bin
+Environment="VN7610D_ARGS=-b 500000"
+ExecStartPre=/sbin/modprobe vcan
+ExecStartPre=/bin/sh -c 'ip link show vcan5 >/dev/null 2>&1 || ip link add vcan5 type vcan; ip link set vcan5 up'
+# Stejna binarka jako vn1640d: -d vyber zarizeni, -o 1 = CAN je na hw kanalu 1, -v 5 = vcan5
+ExecStart=/usr/local/bin/vn1640d -d VN7610 -n 1 -o 1 -v 5 $VN7610D_ARGS
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
