@@ -25,10 +25,17 @@
 //    0x80 start of cycle. Frame events: +0x08 u16 FR channel (1 = A), +0x18 u16 flags,
 //    +0x1A u16 header CRC, +0x1C u16 slot, +0x1E u8 cycle, +0x1F u8 payload length (words), +0x20 data.
 //
-// usage: vn7600d [-b BITRATE] [-n NCH] [-v VBASE] [-f FWBLOCK] [-l] [-F CLUSTERCFG [-M cold|normal] [-U HOST:PORT]]
+// usage: vn7600d [-b BITRATE] [-n NCH] [-v VBASE] [-f FWBLOCK] [-l] [-F CLUSTERCFG [-M MODE] [-K SLOT] [-W] [-U HOST:PORT]]
 //   CAN1..CANn -> vcan<VBASE>..  (default -n 3 -v 7: vcan7, vcan8, vcan9), -l = listen only
 //   -F file   enable FlexRay with this cluster config (79 numbers, XLfrClusterConfig order)
-//   -M cold   start the cluster alone (E-Ray slot 1 + Fujitsu slot 2, default); normal = integrate only
+//   -M mode   FlexRay operating mode (docs/flexray-modes.md):
+//               cold-helper  start the cluster alone: E-Ray startup frame in the key slot + Fujitsu coldstart CC
+//                            in key slot + 1 (default; bench with one ECU or with non-coldstart nodes)
+//               cold         one coldstart node (E-Ray, key slot), needs a second coldstart node on the bus
+//               sync         sync node (sync frame in the key slot), no coldstart
+//               normal       integrate only, no key slot
+//   -K slot   key slot (default 1)
+//   -W        send the wakeup pattern before startup
 //   -U addr   FlexRay events as UDP text lines to HOST:PORT (default 127.0.0.1:29600)
 #include <libusb-1.0/libusb.h>
 #include <linux/can.h>
@@ -62,7 +69,8 @@ static uint32_t bitrate = 500000;
 static int sock[MAXCH];
 static const char *fwpath = "/usr/local/share/vn7600d/vn7600_fwblock.bin";
 static pthread_mutex_t cmd_mx = PTHREAD_MUTEX_INITIALIZER;
-static const char *fr_cfg = NULL, *fr_mode = "cold", *fr_udp = "127.0.0.1:29600";
+static const char *fr_cfg = NULL, *fr_mode = "cold-helper", *fr_udp = "127.0.0.1:29600";
+static unsigned fr_key = 1; static int fr_wakeup = 0;
 static int fr_sock = -1, fr_on = 0;
 static struct sockaddr_in fr_addr;
 
@@ -122,26 +130,31 @@ static int fr_setup(void)
     memset(&fr_addr, 0, sizeof fr_addr);
     fr_addr.sin_family = AF_INET; fr_addr.sin_port = htons((uint16_t)port);
     if (inet_pton(AF_INET, host, &fr_addr.sin_addr) == 1) fr_sock = socket(AF_INET, SOCK_DGRAM, 0);
-    int cold = strcmp(fr_mode, "normal") != 0;
+    int helper = !strcmp(fr_mode, "cold-helper"), cold = helper || !strcmp(fr_mode, "cold"), sync = !strcmp(fr_mode, "sync");
+    if (!cold && !sync && strcmp(fr_mode, "normal")) { fprintf(stderr, "vn7600d: unknown FlexRay mode %s (cold-helper|cold|sync|normal)\n", fr_mode); return -1; }
+    c[38] = cold ? 1u : 0u; c[39] = (cold || sync) ? 1u : 0u;   // pKeySlotUsedForStartup / ForSync
+    uint32_t attr = cold ? (fr_wakeup ? 4u : 2u) : (fr_wakeup ? 1u : 0u);   // XL_FR_MODE_*: wakeup 1, coldstart leading 2, both 4
     uint32_t p[32] = {0};
     frcmd("deactivate", 0x10, 0x03, p, 0);
     p[0] = 2; p[1] = 1;
     if (frcmd("transceiver", 0x18, 0x37, p, 2)) return -1;
     if (frcmd("cluster config", 0x154, 0x33, c, 79)) return -1;
-    if (cold) {
-        uint32_t k[4] = {1, 1u | 3u << 8 | 1u << 16, 1u << 24, 8u | 1u << 8};          // E-Ray, startup+sync, slot 1
-        if (frcmd("startup frame E-Ray", 0x20, 0x35, k, 4)) return -1;
-        uint32_t k2[4] = {1, 4u | 3u << 8 | 2u << 16, 1u << 24, 8u | 1u << 8};         // Fujitsu startup CC, slot 2
+    if (cold || sync) {
+        uint32_t k[4] = {helper ? 1u : 0u, 1u | (cold ? 3u : 2u) << 8 | fr_key << 16, 1u << 24, 8u | 1u << 8};  // E-Ray, key slot
+        if (frcmd("key slot frame E-Ray", 0x20, 0x35, k, 4)) return -1;
+    }
+    if (helper) {
+        uint32_t k2[4] = {1, 4u | 3u << 8 | (fr_key + 1) << 16, 1u << 24, 8u | 1u << 8};   // Fujitsu coldstart CC, key slot + 1
         if (frcmd("startup frame Fujitsu", 0x20, 0x35, k2, 4)) return -1;
     }
-    memset(p, 0, sizeof p); p[0] = 0; p[1] = cold ? 2 : 0;
+    memset(p, 0, sizeof p); p[0] = 0; p[1] = attr;
     if (frcmd("mode E-Ray", 0x90, 0x34, p, 32)) return -1;
-    if (cold) { memset(p, 0, sizeof p); p[0] = 4; p[1] = 2; if (frcmd("mode Fujitsu", 0x90, 0x34, p, 32)) return -1; }
+    if (helper) { memset(p, 0, sizeof p); p[0] = 4; p[1] = 2; if (frcmd("mode Fujitsu", 0x90, 0x34, p, 32)) return -1; }
     memset(p, 0, sizeof p);
     if (frcmd("activate", 0x10, 0x02, p, 0)) return -1;
     fr_on = 1;
     fprintf(stderr, "vn7600d: FlexRay channel A active (%s, %u kbit/s), events -> udp %s\n",
-            cold ? "coldstart E-Ray+Fujitsu" : "integrating", c[1], fr_udp);
+            helper ? "coldstart helper E-Ray+Fujitsu" : cold ? "coldstart node" : sync ? "sync node" : "integrating", c[1], fr_udp);
     return 0;
 }
 
@@ -314,7 +327,7 @@ static void *rx_thread(void *arg)
 int main(int argc, char **argv)
 {
     int opt;
-    while ((opt = getopt(argc, argv, "b:n:v:f:lF:M:U:")) != -1) {
+    while ((opt = getopt(argc, argv, "b:n:v:f:lF:M:U:K:W")) != -1) {
         if (opt == 'b') bitrate = (uint32_t)strtoul(optarg, 0, 0);
         else if (opt == 'n') nch = atoi(optarg);
         else if (opt == 'v') vbase = atoi(optarg);
@@ -322,8 +335,10 @@ int main(int argc, char **argv)
         else if (opt == 'l') listen_only = 1;
         else if (opt == 'F') fr_cfg = optarg;
         else if (opt == 'M') fr_mode = optarg;
+        else if (opt == 'K') fr_key = (unsigned)strtoul(optarg, NULL, 0);
+        else if (opt == 'W') fr_wakeup = 1;
         else if (opt == 'U') fr_udp = optarg;
-        else { fprintf(stderr, "usage: vn7600d [-b bitrate] [-n 1..3] [-v vbase] [-f fwblock] [-l] [-F clustercfg [-M cold|normal] [-U host:port]]\n"); return 2; }
+        else { fprintf(stderr, "usage: vn7600d [-b bitrate] [-n 1..3] [-v vbase] [-f fwblock] [-l] [-F clustercfg [-M cold-helper|cold|sync|normal] [-K slot] [-W] [-U host:port]]\n"); return 2; }
     }
     if (nch < 1 || nch > MAXCH) nch = MAXCH;
     signal(SIGINT, on_sig); signal(SIGTERM, on_sig);

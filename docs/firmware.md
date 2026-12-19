@@ -8,7 +8,9 @@ The firmware belongs to Vector Informatik. It is **not** part of this repository
 binaries built from it do not contain it. You take it from the Vector driver you installed
 yourself (Vector Driver Setup for Windows, free download from Vector for owners of the hardware).
 
-The VN5620 keeps its firmware in flash and needs no file.
+The VN5620 keeps its firmware in flash and needs no file. The bridges never write flash: update the
+VN5620 firmware with the Vector Driver Setup on Windows if it is old (tested with the version in our device).
+The other devices need no Windows at all, their firmware is loaded into RAM by the bridge at every power-up.
 
 ## Extract
 

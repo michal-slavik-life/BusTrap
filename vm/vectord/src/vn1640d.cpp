@@ -11,8 +11,14 @@
 //   -p vcan          SocketCAN interface prefix (interfaces must exist: vcan0..vcan3)
 //   -n 4             number of channels to bridge
 //   -F cfg           VN7610 only: FlexRay channel A together with CAN (cluster config: 79 numbers, XLfrClusterConfig order)
-//   -M normal|cold   FlexRay: integrate into a running cluster (default) or coldstart (E-Ray startup frame slot 1;
-//                    needs a second coldstart node, the VN7610 has no startup CC of its own)
+//   -M MODE          FlexRay operating mode (docs/flexray-modes.md):
+//                      spy     asynchronous monitor, never transmits (TX commands refused)
+//                      normal  integrating non-coldstart node, transmits in its own slots (default)
+//                      sync    sync node: sync frame in the key slot, no coldstart
+//                      cold    coldstart node: startup+sync frame in the key slot, coldstart leading
+//                              (needs a second coldstart node, the VN7610 has no coldstart helper CC)
+//   -K slot          FlexRay key slot for sync/cold (default 3; the lab VN7600 coldstarts with slots 1 and 2)
+//   -W               FlexRay: send the wakeup pattern before startup (sync/cold/normal)
 //   -U host:port     FlexRay events as UDP text lines (default 127.0.0.1:29601)
 //   -T host:port     FlexRay TX commands as UDP text lines (default 127.0.0.1:29611):
 //                      "TX slot=5 data=11223344 [mode=cyclic|single]"   "STOP slot=5" (null frame from then on)
@@ -76,6 +82,7 @@ int main(int argc, char** argv) {
   int nch = 4;
   std::string model = "VN1640A";
   int hwoff = 0, vbase = 0;
+  unsigned fr_key = 3; bool fr_wakeup = false;
   std::string fr_cfg, fr_mode = "normal", fr_udp = "127.0.0.1:29601", fr_txudp = "127.0.0.1:29611";
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -90,6 +97,8 @@ int main(int argc, char** argv) {
     else if (a == "-v") vbase = std::stoi(next());
     else if (a == "-F") fr_cfg = next();
     else if (a == "-M") fr_mode = next();
+    else if (a == "-K") fr_key = static_cast<unsigned>(std::stoul(next()));
+    else if (a == "-W") fr_wakeup = true;
     else if (a == "-U") fr_udp = next();
     else if (a == "-T") fr_txudp = next();
     else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
@@ -138,6 +147,7 @@ int main(int argc, char** argv) {
   bool fr_on = false;
   uint32_t fr_payload = 16, fr_static_slots = 0;
   int fr_sock = -1;
+  bool fr_spy = false;
   sockaddr_in fr_addr{};
   if (!fr_cfg.empty() && model == "VN7610") {
     std::vector<uint32_t> cfg;
@@ -151,17 +161,25 @@ int main(int argc, char** argv) {
       if (!ok) std::fprintf(stderr, "vn1640d: FlexRay %s (0x%X) failed\n", name, id);
       return ok;
     };
-    bool cold = fr_mode == "cold";
+    const bool cold = fr_mode == "cold", sync = fr_mode == "sync", spy = fr_mode == "spy";
+    if (!cold && !sync && !spy && fr_mode != "normal") { std::fprintf(stderr, "vn1640d: unknown FlexRay mode '%s' (spy|normal|sync|cold)\n", fr_mode.c_str()); return 2; }
+    if (cfg.size() == 79) { cfg[38] = cold ? 1u : 0u; cfg[39] = (cold || sync) ? 1u : 0u; }  // pKeySlotUsedForStartup / ForSync
+    // startup attribute (XL_FR_MODE_*): 0 none, 1 wakeup, 2 coldstart leading, 4 wakeup + coldstart leading
+    const uint32_t attr = cold ? (fr_wakeup ? 4u : 2u) : (fr_wakeup ? 1u : 0u);
+    const uint32_t frame_flags = cold ? 3u : 2u;  // bit0 startup, bit1 sync
     if (cfg.size() != 79) std::fprintf(stderr, "vn1640d: FlexRay config %s needs 79 values (got %zu), FlexRay off\n", fr_cfg.c_str(), cfg.size());
     else if (frcmd("transceiver", 0x50437, 0x18, {2, 1}) && frcmd("cluster config", 0x50433, 0x154, cfg) &&
-             (!cold || frcmd("startup frame", 0x50435, 0x20, {0, 1u | 3u << 8 | 1u << 16, 1u << 24, 8u | 1u << 8})) &&
-             frcmd("mode", 0x50434, 0x90, {0, cold ? 2u : 0u}) && frcmd("activate", 0x50402, 0x10, {})) {
+             (spy ? frcmd("spy", 0x50465, 0x1C, {1, 1, 1})
+                  : ((!(cold || sync) || frcmd("key slot frame", 0x50435, 0x20, {0, 1u | frame_flags << 8 | fr_key << 16, 1u << 24, 8u | 1u << 8})) &&
+                     frcmd("mode", 0x50434, 0x90, {0, attr}))) &&
+             frcmd("activate", 0x50402, 0x10, {})) {
+      fr_spy = spy;
       fr_on = true;
       char host[64] = "127.0.0.1"; int port = 29601;
       std::sscanf(fr_udp.c_str(), "%63[^:]:%d", host, &port);
       fr_addr.sin_family = AF_INET; fr_addr.sin_port = htons(static_cast<uint16_t>(port));
       if (inet_pton(AF_INET, host, &fr_addr.sin_addr) == 1) fr_sock = socket(AF_INET, SOCK_DGRAM, 0);
-      std::fprintf(stderr, "vn1640d: %s FlexRay channel A active (%s, %u kbit/s), events -> udp %s, tx commands <- udp %s\n", model.c_str(), cold ? "coldstart" : "integrating", cfg[1], fr_udp.c_str(), fr_txudp.c_str());
+      std::fprintf(stderr, "vn1640d: %s FlexRay channel A active (%s, %u kbit/s), events -> udp %s, tx commands <- udp %s\n", model.c_str(), spy ? "spy, receive only" : cold ? "coldstart node" : sync ? "sync node" : "integrating", cfg[1], fr_udp.c_str(), fr_txudp.c_str());
       fr_payload = cfg[13] * 2;
       fr_static_slots = cfg[11];
     } else std::fprintf(stderr, "vn1640d: FlexRay not started, CAN keeps running\n");
@@ -187,6 +205,21 @@ int main(int argc, char** argv) {
       int o = std::snprintf(line, sizeof line, "FR %s %s %s slot=%u cycle=%u flags=0x%04X len=%d data=", model.c_str(), e[8] == 2 ? "B" : "A",
                             tag == 0x81 ? "rx" : "txack", u16(0x1C), e[0x1E], u16(0x18), plen);
       for (int i = 0; i < plen && o < static_cast<int>(sizeof line) - 3; ++i) o += std::snprintf(line + o, sizeof line - static_cast<size_t>(o), "%02X", e[0x20 + i]);
+    } else if (tag == 0x8E && sz >= 0x2C) {
+      // spy frame (layout from the bus, 2026-12-19): +0x10 end time, +0x14 start time, +0x1E flags (startup 1, sync 2,
+      // null 4), +0x20 slot, +0x22 header CRC, +0x24 payload words, +0x25 cycle, +0x26 channel mask (1 = A, 2 = B),
+      // +0x28 frame CRC (24 bit), payload at +0x2C
+      int plen = e[0x24] * 2; if (0x2C + plen > sz) plen = sz - 0x2C;
+      uint32_t fcrc = static_cast<uint32_t>(e[0x28]) | static_cast<uint32_t>(e[0x29]) << 8 | static_cast<uint32_t>(e[0x2A]) << 16;
+      int o = std::snprintf(line, sizeof line, "FR %s %s spy slot=%u cycle=%u flags=0x%04X len=%d hcrc=0x%03X fcrc=0x%06X data=", model.c_str(),
+                            (u16(0x26) & 2) && !(u16(0x26) & 1) ? "B" : "A", u16(0x20), e[0x25], e[0x1E], plen, u16(0x22), fcrc);
+      for (int i = 0; i < plen && o < static_cast<int>(sizeof line) - 3; ++i) o += std::snprintf(line + o, sizeof line - static_cast<size_t>(o), "%02X", e[0x2C + i]);
+    } else if (tag == 0x8F && sz >= 0x1C) {
+      uint32_t v; std::memcpy(&v, e + 0x18, 4);
+      std::snprintf(line, sizeof line, "FR %s symbol 0x%02X", model.c_str(), v);
+    } else if (std::getenv("VN_FRDEBUG")) {  // unknown event: raw dump (reverse engineering)
+      int o = std::snprintf(line, sizeof line, "FR %s raw tag=0x%04X size=%u ", model.c_str(), tag, sz);
+      for (int i = 0; i < sz && i < 96 && o < static_cast<int>(sizeof line) - 3; ++i) o += std::snprintf(line + o, sizeof line - static_cast<size_t>(o), "%02X", e[i]);
     } else return;
     if (fr_sock >= 0) sendto(fr_sock, line, std::strlen(line), 0, reinterpret_cast<sockaddr*>(&fr_addr), sizeof fr_addr);
   };
@@ -204,7 +237,7 @@ int main(int argc, char** argv) {
         std::fprintf(mf, "    {\"hw\": \"CH%d\", \"vcan\": \"%s%d\", \"bitrate\": %u, \"listen_only\": %s, \"state\": \"%s\"}%s\n",
                      ch + hwoff + 1, prefix.c_str(), ch + vbase, bps_of(ch), listen[ch] ? "true" : "false", active[ch] ? "active" : "not_detected", ch + 1 < nch ? "," : "");
       std::fprintf(mf, "  ],\n  \"flexray\": ");
-      if (fr_on) std::fprintf(mf, "{\"hw\": \"FR-A\", \"mode\": \"%s\", \"udp\": \"%s\", \"format\": \"text lines: FR %s <A|B> <rx|txack> slot= cycle= flags= len= data= | FR %s status 0xNN NAME\", \"tx_udp\": \"%s\", \"tx_format\": \"TX slot=N data=HEX [mode=cyclic|single] | STOP slot=N\"}\n}\n", fr_mode.c_str(), fr_udp.c_str(), model.c_str(), model.c_str(), fr_txudp.c_str());
+      if (fr_on) std::fprintf(mf, "{\"hw\": \"FR-A\", \"mode\": \"%s\", \"udp\": \"%s\", \"format\": \"text lines: FR %s <A|B> <rx|txack|spy> slot= cycle= flags= len= [hcrc= fcrc=] data= | FR %s status 0xNN NAME | FR %s symbol 0xNN\", \"tx_udp\": \"%s\", \"tx_format\": \"TX slot=N data=HEX [mode=cyclic|single] | STOP slot=N\"}\n}\n", fr_mode.c_str(), fr_udp.c_str(), model.c_str(), model.c_str(), model.c_str(), fr_spy ? "" : fr_txudp.c_str());
       else std::fprintf(mf, "null\n}\n");
       std::fclose(mf);
       std::rename((map_path + ".tmp").c_str(), map_path.c_str());
@@ -217,7 +250,7 @@ int main(int argc, char** argv) {
   // Per slot once per device power cycle: buffer create (tag 1) + slot config (tag 2); every send: data update (tag 6).
   std::thread fr_tx_thread;
   int fr_txsock = -1;
-  if (fr_on) {
+  if (fr_on && !fr_spy) {
     const std::string slot_file = std::string(std::getenv("VECTOR_MAP_DIR") ? std::getenv("VECTOR_MAP_DIR") : "/run/vector") + "/vn7610-frtx-slots";
     std::map<unsigned, unsigned> slot_buf;  // slot -> buffer index, valid until the device is power-cycled
     if (hw.fw_downloaded()) std::remove(slot_file.c_str());

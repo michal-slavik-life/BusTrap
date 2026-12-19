@@ -21,9 +21,9 @@ PEAK PCAN-USB  ─┘        pcand         └─ vcan4      ─┴─► socket
 | Interface | Bridge | CAN | FlexRay |
 |---|---|---|---|
 | VN1640A (4× CAN, CANpiggy) | `vn1640d` → vcan0..3 | receive + transmit | – |
-| VN7610 | `vn1640d -d VN7610` → vcan5 | receive + transmit | channel A: receive, transmit static slots |
+| VN7610 | `vn1640d -d VN7610` → vcan5 | receive + transmit | channel A: spy, normal, sync, coldstart; receive, transmit static slots |
 | VN5620 | `vn1640d -d VN5620` → vcan6 | receive + transmit | – (Ethernet not yet) |
-| VN7600 | `vn7600d` → vcan7..9 | receive + transmit | channel A: coldstart, receive |
+| VN7600 | `vn7600d` → vcan7..9 | receive + transmit | channel A: coldstart helper (starts a cluster alone), coldstart, sync, normal; receive |
 | PEAK PCAN-USB | `pcand` → vcan4 | receive + transmit | – |
 
 Tested on Ubuntu 26.04 (arm64) in an [OrbStack](https://orbstack.dev) VM on a MacBook, with
@@ -35,6 +35,7 @@ slots of 16 bytes):
   `FR VN7610 A rx slot=5 cycle=12 flags=0x0100 len=16 data=…` and `FR VN7610 status 0x02 NORMAL_ACTIVE`.
 - Transmit on the VN7610 with UDP text commands to 127.0.0.1:29611:
   `TX slot=5 data=11223344 [mode=cyclic|single]`, `STOP slot=5` (the slot then sends null frames).
+- Operating modes (`-M spy|normal|sync|cold|cold-helper`, key slot `-K`): `docs/flexray-modes.md`.
 - The command protocol is documented in `docs/vn7610-flexray-tx-re.md`.
 
 ## Install (Ubuntu)
