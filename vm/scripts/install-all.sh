@@ -55,14 +55,15 @@ echo "== services, udev, vcan"
 echo vcan > /etc/modules-load.d/vcan.conf
 modprobe vcan
 for i in 0 1 2 3 4 5 6 7 8 9; do ip link show vcan$i >/dev/null 2>&1 || ip link add vcan$i type vcan; ip link set vcan$i up; done
-for u in vn1640d vn7610d vn5620d vn7600d pcand socketcand; do
+install -m 0755 "$VM/tools/vnsync.py" /usr/local/bin/vnsync
+for u in vn1640d vn7610d vn5620d vn7600d pcand socketcand vnsync; do
     install -m 0644 "$VM/system/$u.service" /etc/systemd/system/$u.service
     [ -f "$VM/system/default-$u" ] && { [ -f /etc/default/$u ] || install -m 0644 "$VM/system/default-$u" /etc/default/$u; }
 done
 for f in 60-vector-vn16xx.rules 61-vector-autostart.rules 62-peak-pcan.rules; do install -m 0644 "$VM/system/$f" /etc/udev/rules.d/$f; done
 udevadm control --reload
 systemctl daemon-reload
-systemctl enable --now socketcand
+systemctl enable --now socketcand vnsync
 # The bridges are started by udev when their device is plugged in. Start the ones already present:
 has_usb() { grep -qx "$2" $(grep -lx "$1" /sys/bus/usb/devices/*/idVendor 2>/dev/null | sed 's/idVendor$/idProduct/') 2>/dev/null; }
 has_usb 1248 1071 && systemctl restart vn1640d || true

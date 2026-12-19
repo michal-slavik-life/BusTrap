@@ -24,6 +24,8 @@ struct can_frame {
   clock::time_point timestamp{};
   // Hardware timestamp in microseconds if the backend/driver provides one; 0 otherwise.
   uint64_t hw_ts_us{0};
+  // Same, in device ticks (Vector USB: nanoseconds, 64-bit unwrapped); 0 if not available.
+  uint64_t hw_ts_ns{0};
 };
 
 [[nodiscard]] constexpr uint8_t dlc_to_len(uint8_t dlc) noexcept {

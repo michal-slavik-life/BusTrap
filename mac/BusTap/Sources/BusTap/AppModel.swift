@@ -193,6 +193,34 @@ final class AppModel: ObservableObject {
     @Published var editCfg: [Int: ChannelSetting] = [:]
     @Published var editPeak = ChannelSetting(bitrate: 500_000)
 
+    // Sync Setup (vnsync in the VM): common time base over the SYNC cable
+    @Published var showSync = false
+    @Published private(set) var syncStatus: SyncStatus? = nil
+    @Published private(set) var syncError: String? = nil
+    private var syncBusy = false
+    let syncStream = SyncStream()
+    @Published var syncCompensate = UserDefaults.standard.bool(forKey: "syncCompensate") {
+        didSet {
+            UserDefaults.standard.set(syncCompensate, forKey: "syncCompensate")
+            if syncCompensate && connected { syncStream.start(target: sshTarget) } else if !syncCompensate { syncStream.stop() }
+        }
+    }
+
+    func refreshSync(reset: Bool = false) {
+        guard !syncBusy else { return }
+        syncBusy = true
+        DaemonControl.run(target: sshTarget, script: reset ? DaemonControl.syncResetScript : DaemonControl.syncStatusScript, timeout: 10) { [weak self] out, err in
+            guard let self else { return }
+            self.syncBusy = false
+            if let err { self.syncError = err; return }
+            guard let out else { return }
+            if out.contains("active=active") == false { self.syncError = "vnsync is not running in the VM (systemctl start vnsync)"; return }
+            let json = out.split(separator: "\n", maxSplits: 1).dropFirst().joined()
+            self.syncError = nil
+            if let st = SyncStatus.parse(json), st != self.syncStatus { self.syncStatus = st }
+        }
+    }
+
     func refreshDaemon(resetEdit: Bool = false) {
         guard !daemonBusy else { return }
         daemonBusy = true
@@ -378,6 +406,7 @@ final class AppModel: ObservableObject {
         setStatus("Connected to \(host):\(port), \(connectedChannels.map(Self.channelName).joined(separator: ", ")) (socketcand)")
         restartCyclic()
         refreshDaemon()
+        if syncCompensate { syncStream.start(target: sshTarget) }
     }
 
     func disconnect() {
@@ -385,6 +414,7 @@ final class AppModel: ObservableObject {
         seqSender?.stop()                                         // same for the E2E sequence jobs
         cal.stop()
         seqSender = nil
+        syncStream.stop()
         links = [:]
         for j in activeJobs.values { retiredJobs.append((j, Date().timeIntervalSince1970)) }
         activeJobs.removeAll()
@@ -445,6 +475,7 @@ final class AppModel: ObservableObject {
             seq += 1
             f.seq = seq
             f.isTx = classify(f)
+            if syncCompensate, !f.isError, let t = syncStream.take(f) { f.time = t }
             if f.isTx && !f.isError { f.notOnBus = txBlockReason(Int(f.channel)) != nil }
             if t0 == nil { t0 = f.time }
             if !f.isError {

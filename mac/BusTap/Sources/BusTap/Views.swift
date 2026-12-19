@@ -69,6 +69,7 @@ struct BusTapApp: App {
                 Button("Stop All Cyclic Transmissions") { model.stopAllCyclic() }.keyboardShortcut(".")
                 Divider()
                 Button("DBC Files…") { model.showDBCSheet = true }.keyboardShortcut("d", modifiers: [.command, .shift])
+                Button("Sync Setup…") { model.showSync = true }
                 OpenCalWindowButton()
             }
         }
@@ -91,6 +92,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: $model.showBitrates) { BitrateSheet(model: model) }
         .sheet(isPresented: $model.showDBCSheet) { DBCSheet(model: model) }
+        .sheet(isPresented: $model.showSync) { SyncSheet(model: model) }
         .sheet(isPresented: Binding(get: { model.e2eEditRow != nil }, set: { if !$0 { model.e2eEditRow = nil } })) {
             if let id = model.e2eEditRow, let i = model.txRows.firstIndex(where: { $0.id == id }) {
                 E2ESheet(row: $model.txRows[i], model: model)
@@ -263,6 +265,8 @@ struct ConnectionBar: View {
             .toggleStyle(.checkbox)
             Button("Bitrate…") { model.openBitrates() }
                 .help("Show and change the CAN bitrate per channel (restarts vn1640d in the VM)")
+            Button("Sync…") { model.showSync = true }
+                .help("Sync Setup: interfaces on the SYNC cable, their measured drift and offset, compensation of the time stamps")
             Spacer()
             Text("socketcand").font(.caption).foregroundStyle(.secondary)
         }

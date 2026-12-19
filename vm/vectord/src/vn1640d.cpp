@@ -19,6 +19,8 @@
 //                              (needs a second coldstart node, the VN7610 has no coldstart helper CC)
 //   -K slot          FlexRay key slot for sync/cold (default 3; the lab VN7600 coldstarts with slots 1 and 2)
 //   -W               FlexRay: send the wakeup pattern before startup (sync/cold/normal)
+//   -S ms            sync master: send a pulse on the SYNC cable every ms milliseconds (command 0x20072)
+//   -Y host:port     time sync lines as UDP (pulses and CAN frames with device time; default 127.0.0.1:29620, 'off' = none)
 //   -U host:port     FlexRay events as UDP text lines (default 127.0.0.1:29601)
 //   -T host:port     FlexRay TX commands as UDP text lines (default 127.0.0.1:29611):
 //                      "TX slot=5 data=11223344 [mode=cyclic|single]"   "STOP slot=5" (null frame from then on)
@@ -32,6 +34,7 @@
 #include <sys/ioctl.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <time.h>
 
 #include <algorithm>
 #include <atomic>
@@ -82,7 +85,8 @@ int main(int argc, char** argv) {
   int nch = 4;
   std::string model = "VN1640A";
   int hwoff = 0, vbase = 0;
-  unsigned fr_key = 3; bool fr_wakeup = false;
+  unsigned fr_key = 3; bool fr_wakeup = false; unsigned sync_ms = 0;
+  std::string sync_udp = "127.0.0.1:29620";
   std::string fr_cfg, fr_mode = "normal", fr_udp = "127.0.0.1:29601", fr_txudp = "127.0.0.1:29611";
   for (int i = 1; i < argc; ++i) {
     std::string a = argv[i];
@@ -99,7 +103,9 @@ int main(int argc, char** argv) {
     else if (a == "-M") fr_mode = next();
     else if (a == "-K") fr_key = static_cast<unsigned>(std::stoul(next()));
     else if (a == "-W") fr_wakeup = true;
+    else if (a == "-S") sync_ms = static_cast<unsigned>(std::stoul(next()));
     else if (a == "-U") fr_udp = next();
+    else if (a == "-Y") sync_udp = next();
     else if (a == "-T") fr_txudp = next();
     else { std::fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
   }
@@ -321,6 +327,35 @@ int main(int argc, char** argv) {
   }
 
   // USB -> SocketCAN
+  // Time sync lines (read by vnsync): PULSE <dev> src=0xNN t=<ticks> hz=<tick rate> host=<CLOCK_MONOTONIC ns>
+  //                                   CAN <dev> if=<vcan> id=<hex> dlc=N data=<hex> t=<ticks> host=<ns>
+  int ts_sock = -1; sockaddr_in ts_addr{};
+  if (sync_udp != "off") {
+    char host[64] = {0}; int port = 0;
+    if (std::sscanf(sync_udp.c_str(), "%63[^:]:%d", host, &port) == 2) {
+      ts_sock = socket(AF_INET, SOCK_DGRAM, 0);
+      ts_addr.sin_family = AF_INET; ts_addr.sin_port = htons(static_cast<uint16_t>(port)); inet_pton(AF_INET, host, &ts_addr.sin_addr);
+    }
+  }
+  auto mono_ns = [] { timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return static_cast<unsigned long long>(t.tv_sec) * 1000000000ull + static_cast<unsigned long long>(t.tv_nsec); };
+  auto ts_send = [&](const char* line) { if (ts_sock >= 0) sendto(ts_sock, line, std::strlen(line), 0, reinterpret_cast<sockaddr*>(&ts_addr), sizeof ts_addr); };
+  hw.on_sync_pulse = [&](uint64_t t, uint8_t src) {
+    char line[160];
+    std::snprintf(line, sizeof line, "PULSE %s src=0x%02X t=%llu hz=1000000000 host=%llu", model.c_str(), src, static_cast<unsigned long long>(t), mono_ns());
+    ts_send(line);
+  };
+  std::thread sync_thread;
+  if (sync_ms) {
+    std::fprintf(stderr, "vn1640d: sync master, pulse every %u ms\n", sync_ms);
+    sync_thread = std::thread([&] {
+      while (!g_stop) {
+        uint8_t b[0x10] = {0x10, 0, 0, 0, 0x72, 0x00, 0x02, 0x00};  // 0x20072 generate sync pulse, flags 0
+        if (!hw.raw_cmd(b, sizeof b)) std::fprintf(stderr, "vn1640d: sync pulse failed\n");
+        for (unsigned t = 0; t < sync_ms && !g_stop; t += 50) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      }
+    });
+  }
+  const bool ts_dump = std::getenv("VN_TSDUMP") != nullptr;
   std::thread rx_thread([&] {
     while (!g_stop) {
       auto r = hw.recv_many(50);
@@ -332,6 +367,13 @@ int main(int argc, char** argv) {
         cf.can_id = f.id | (f.extended ? CAN_EFF_FLAG : 0) | (f.rtr ? CAN_RTR_FLAG : 0);
         cf.len = f.dlc > 8 ? 8 : f.dlc;
         std::memcpy(cf.data, f.data.data(), cf.len);
+        if (ts_sock >= 0 && f.hw_ts_ns) {
+          char line[200]; int n = std::snprintf(line, sizeof line, "CAN %s if=%s%d id=%X dlc=%u data=", model.c_str(), prefix.c_str(), bch + vbase, cf.can_id, cf.len);
+          for (unsigned i = 0; i < cf.len; ++i) n += std::snprintf(line + n, sizeof line - n, "%02X", cf.data[i]);
+          std::snprintf(line + n, sizeof line - n, " t=%llu host=%llu", static_cast<unsigned long long>(f.hw_ts_ns - 1), mono_ns());
+          ts_send(line);
+        }
+        if (ts_dump) std::fprintf(stderr, "RXTS ch=%d id=%X data0=%02X ts=%llu\n", bch, cf.can_id, cf.data[0], static_cast<unsigned long long>(f.hw_ts_ns));
         if (write(socks[bch], &cf, sizeof(cf)) == sizeof(cf)) ++rx_count;
       }
     }
@@ -366,6 +408,7 @@ int main(int argc, char** argv) {
   }
   rx_thread.join();
   if (fr_tx_thread.joinable()) fr_tx_thread.join();
+  if (sync_thread.joinable()) sync_thread.join();
   if (fr_txsock >= 0) close(fr_txsock);
   for (int ch = 0; ch < nch; ++ch) if (active[ch] && ch != primary) (void)hw.deactivate_extra_channel(static_cast<uint8_t>(ch + hwoff));
   if (fr_on) { std::vector<uint8_t> b(0x10, 0); uint32_t l = 0x10, id = 0x50403; std::memcpy(&b[0], &l, 4); std::memcpy(&b[4], &id, 4); (void)hw.raw_cmd(b.data(), 0x10); }

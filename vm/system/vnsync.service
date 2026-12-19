@@ -1,0 +1,12 @@
+[Unit]
+Description=vnsync - common time base over the SYNC cable (pulses from the bridges, synced frames on tcp 29621)
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/vnsync daemon --master VN1640A
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

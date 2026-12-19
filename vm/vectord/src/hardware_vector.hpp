@@ -150,6 +150,8 @@ namespace jcan
         // FW_CANFD_ERR_COUNTER) with the event tag and channel. Used by vectord for
         // BUS_EVENT. Payload layout of statistic/counter events is not RE-verified yet.
         std::function<void(uint16_t tag, uint8_t ch)> on_event;
+        // SYNC cable pulse: 64-bit device time stamp (ns, unwrapped) and source byte (+0x0C)
+        std::function<void(uint64_t ts, uint8_t src)> on_sync_pulse;
         // Optional hook: raw FlexRay events (tags 0x0080..0x008F and 0x0100, VN7610 FlexRay channel).
         std::function<void(const uint8_t* ev, uint16_t size)> on_fr_event;
 
@@ -1175,6 +1177,7 @@ namespace jcan
                 {
                     uint32_t raw = get_le32(data + 0x10);
                     uint64_t wraps = ts_wraps_ - ((raw > ts_last_raw_ && raw - ts_last_raw_ > 0x80000000u) ? 1 : 0);
+                    f.hw_ts_ns = ((wraps << 32) | raw) + 1;
                     f.hw_ts_us = (((wraps << 32) | raw) / 1000) + 1; // +1: 0 znamena "neni k dispozici"
                 }
 
@@ -1221,6 +1224,12 @@ namespace jcan
             {
                 if (tag == vector::XL_SYNC_PULSE && on_event)
                     on_event(tag, ch);
+                if (tag == vector::XL_SYNC_PULSE && on_sync_pulse)
+                {
+                    uint32_t raw = get_le32(data + 0x14);
+                    uint64_t wraps = ts_wraps_ - ((raw > ts_last_raw_ && raw - ts_last_raw_ > 0x80000000u) ? 1 : 0);
+                    on_sync_pulse((wraps << 32) | raw, data[0x0C]);
+                }
                 if (debug() || (tag == vector::XL_SYNC_PULSE && std::getenv("JCAN_SYNC_DUMP")))
                 {
                     std::fprintf(stderr, "[vector] %s event: ch=%u size=%u RAW:", tag == vector::XL_SYNC_PULSE ? "SYNC_PULSE" : "TIMER", ch, size);

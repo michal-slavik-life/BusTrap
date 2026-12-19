@@ -1,1 +1,2 @@
-VN1640D_ARGS="-b 500000"
+# -S 1000 = sync master: pulse on the SYNC cable every 1000 ms (vnsync builds the common time base from it)
+VN1640D_ARGS="-b 500000 -S 1000"

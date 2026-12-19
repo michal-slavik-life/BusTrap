@@ -25,7 +25,7 @@
 //    0x80 start of cycle. Frame events: +0x08 u16 FR channel (1 = A), +0x18 u16 flags,
 //    +0x1A u16 header CRC, +0x1C u16 slot, +0x1E u8 cycle, +0x1F u8 payload length (words), +0x20 data.
 //
-// usage: vn7600d [-b BITRATE] [-n NCH] [-v VBASE] [-f FWBLOCK] [-l] [-F CLUSTERCFG [-M MODE] [-K SLOT] [-W] [-U HOST:PORT]]
+// usage: vn7600d [-b BITRATE] [-n NCH] [-v VBASE] [-f FWBLOCK] [-l] [-F CLUSTERCFG [-M MODE] [-K SLOT] [-W] [-U HOST:PORT]] [-Y HOST:PORT|off]
 //   CAN1..CANn -> vcan<VBASE>..  (default -n 3 -v 7: vcan7, vcan8, vcan9), -l = listen only
 //   -F file   enable FlexRay with this cluster config (79 numbers, XLfrClusterConfig order)
 //   -M mode   FlexRay operating mode (docs/flexray-modes.md):
@@ -38,6 +38,8 @@
 //   -K slot   key slot (default 1)
 //   -W        send the wakeup pattern before startup
 //   -U addr   FlexRay events as UDP text lines to HOST:PORT (default 127.0.0.1:29600)
+//   -Y addr   time sync lines (SYNC cable pulses, CAN frames with device time, 52 MHz ticks) to HOST:PORT
+//             (default 127.0.0.1:29620, 'off' = none; read by vnsync)
 #include <libusb-1.0/libusb.h>
 #include <linux/can.h>
 #include <linux/can/raw.h>
@@ -72,6 +74,14 @@ static const char *fwpath = "/usr/local/share/vn7600d/vn7600_fwblock.bin";
 static pthread_mutex_t cmd_mx = PTHREAD_MUTEX_INITIALIZER;
 static const char *fr_cfg = NULL, *fr_mode = "cold-helper", *fr_udp = "127.0.0.1:29600";
 static unsigned fr_key = 1; static int fr_wakeup = 0;
+static int raw_debug = 0;  // env VN_RAWDEBUG=1
+static const char *sync_udp = "127.0.0.1:29620";
+static int ts_sock = -1; static struct sockaddr_in ts_addr;
+static uint32_t ts_last = 0; static uint64_t ts_wraps = 0; static int ts_have = 0;
+static unsigned long long mono_ns(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (unsigned long long)t.tv_sec * 1000000000ull + (unsigned long long)t.tv_nsec; }
+// 64-bit device time (52 MHz ticks) for a raw u32 of the current event; the wrap counter follows +0x10 of every event
+static uint64_t ts_unwrap(uint32_t raw) { return ((ts_wraps - ((raw > ts_last && raw - ts_last > 0x80000000u) ? 1 : 0)) << 32) | raw; }
+static void ts_send(const char *line) { if (ts_sock >= 0) sendto(ts_sock, line, strlen(line), 0, (struct sockaddr *)&ts_addr, sizeof ts_addr); }
 static int fr_sock = -1, fr_on = 0;
 static struct sockaddr_in fr_addr;
 
@@ -323,6 +333,20 @@ static void *rx_thread(void *arg)
             if (sz < 0x10 || sz > 0x200 || (sz & 3) || tag == 0 || tag > 0x2FF) { o += 4; continue; } // resync
             if (o + sz > al) break;
             const uint8_t *e = acc + o;
+            {   uint32_t raw = g32(e, 0x10);
+                if (ts_have && raw < ts_last && ts_last - raw > 0x80000000u) ts_wraps++;
+                if (!ts_have || raw >= ts_last || ts_last - raw > 0x80000000u) ts_last = raw;
+                ts_have = 1; }
+            if (tag == 0x000B && sz >= 0x18) {
+                char line[160];
+                snprintf(line, sizeof line, "PULSE VN7600 src=0x%02X t=%llu hz=52000000 host=%llu", e[0x0C], (unsigned long long)ts_unwrap(g32(e, 0x14)), mono_ns());
+                ts_send(line);
+            }
+            if (raw_debug && !(fr_on && e[0x0C] == 2 && tag >= 0x80 && tag <= 0x8F)) {  // reverse engineering: every non-FR-frame event
+                fprintf(stderr, "vn7600d: raw tag=0x%04X size=%d:", tag, sz);
+                for (int i = 0; i < sz && i < 64; i++) fprintf(stderr, " %02X", e[i]);
+                fprintf(stderr, "\n");
+            }
             if (fr_on && sz >= 0x10 && e[0x0C] == 2) fr_event(e, sz, tag);
             else if (tag == 0x200 && sz >= 0x2C && e[0x0C] == 1) {
                 int ch = e[0x0D];
@@ -333,6 +357,13 @@ static void *rx_thread(void *arg)
                     if (e[0x1C] & 0x10) f.can_id |= CAN_RTR_FLAG;  // INFERRED from driver flag handling
                     f.can_dlc = e[0x1C] & 0x0F; if (f.can_dlc > 8) f.can_dlc = 8;
                     memcpy(f.data, e + 0x24, 8);
+                    if (ts_sock >= 0) {
+                        char line[200]; int n = snprintf(line, sizeof line, "CAN VN7600 if=vcan%d id=%X dlc=%u data=", vbase + ch - 1, f.can_id, f.can_dlc);
+                        for (int i = 0; i < f.can_dlc; i++) n += snprintf(line + n, sizeof line - n, "%02X", f.data[i]);
+                        snprintf(line + n, sizeof line - n, " t=%llu host=%llu", (unsigned long long)ts_unwrap(g32(e, 0x14)), mono_ns());
+                        ts_send(line);
+                    }
+                    if (raw_debug) fprintf(stderr, "RXTS ch=%d id=%X data0=%02X ts10=%u ts14=%u\n", ch, f.can_id, f.data[0], g32(e, 0x10), g32(e, 0x14));
                     if (write(sock[ch - 1], &f, sizeof f) < 0) { /* vcan down: drop */ }
                 }
             }
@@ -346,7 +377,8 @@ static void *rx_thread(void *arg)
 int main(int argc, char **argv)
 {
     int opt;
-    while ((opt = getopt(argc, argv, "b:n:v:f:lF:M:U:K:W")) != -1) {
+    raw_debug = getenv("VN_RAWDEBUG") != NULL;
+    while ((opt = getopt(argc, argv, "b:n:v:f:lF:M:U:K:WY:")) != -1) {
         if (opt == 'b') bitrate = (uint32_t)strtoul(optarg, 0, 0);
         else if (opt == 'n') nch = atoi(optarg);
         else if (opt == 'v') vbase = atoi(optarg);
@@ -357,9 +389,17 @@ int main(int argc, char **argv)
         else if (opt == 'K') fr_key = (unsigned)strtoul(optarg, NULL, 0);
         else if (opt == 'W') fr_wakeup = 1;
         else if (opt == 'U') fr_udp = optarg;
-        else { fprintf(stderr, "usage: vn7600d [-b bitrate] [-n 1..3] [-v vbase] [-f fwblock] [-l] [-F clustercfg [-M cold-helper|cold|sync|normal|spy] [-K slot] [-W] [-U host:port]]\n"); return 2; }
+        else if (opt == 'Y') sync_udp = optarg;
+        else { fprintf(stderr, "usage: vn7600d [-b bitrate] [-n 1..3] [-v vbase] [-f fwblock] [-l] [-F clustercfg [-M cold-helper|cold|sync|normal|spy] [-K slot] [-W] [-U host:port]] [-Y host:port|off]\n"); return 2; }
     }
     if (nch < 1 || nch > MAXCH) nch = MAXCH;
+    if (strcmp(sync_udp, "off")) {
+        char host[64] = "127.0.0.1"; int port = 29620;
+        sscanf(sync_udp, "%63[^:]:%d", host, &port);
+        memset(&ts_addr, 0, sizeof ts_addr);
+        ts_addr.sin_family = AF_INET; ts_addr.sin_port = htons((uint16_t)port);
+        if (inet_pton(AF_INET, host, &ts_addr.sin_addr) == 1) ts_sock = socket(AF_INET, SOCK_DGRAM, 0);
+    }
     signal(SIGINT, on_sig); signal(SIGTERM, on_sig);
     if (libusb_init(&ctx)) return 1;
     if (!(h = open_dev())) { fprintf(stderr, "vn7600d: VN7600 (1248:1030) not found\n"); return 1; }

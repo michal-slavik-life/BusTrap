@@ -34,3 +34,8 @@ A tool in the style of the Vector Hardware Config: one place to see and set up a
 Extend the FlexRay modes for ECU development: spy (asynchronous monitor), normal, sync node,
 coldstart node, coldstart helper for a bench with one ECU, wakeup; cluster configuration from
 FIBEX/ARXML, restbus simulation, fault injection. Design: `docs/flexray-modes.md`.
+
+## 6. K-Line (VN1640A)
+
+The VN1640A also has K-Line channels (Michal, 2026-12-19). Goal: K-Line (ISO 9141 / ISO 14230 KWP2000) receive and
+transmit through the bridge, next to CAN on the same interface. Needs the driver commands for the K-Line channels.
