@@ -34,6 +34,7 @@
 //               cold         one coldstart node (E-Ray, key slot), needs a second coldstart node on the bus
 //               sync         sync node (sync frame in the key slot), no coldstart
 //               normal       integrate only, no key slot
+//               spy          asynchronous monitor, never transmits
 //   -K slot   key slot (default 1)
 //   -W        send the wakeup pattern before startup
 //   -U addr   FlexRay events as UDP text lines to HOST:PORT (default 127.0.0.1:29600)
@@ -130,8 +131,8 @@ static int fr_setup(void)
     memset(&fr_addr, 0, sizeof fr_addr);
     fr_addr.sin_family = AF_INET; fr_addr.sin_port = htons((uint16_t)port);
     if (inet_pton(AF_INET, host, &fr_addr.sin_addr) == 1) fr_sock = socket(AF_INET, SOCK_DGRAM, 0);
-    int helper = !strcmp(fr_mode, "cold-helper"), cold = helper || !strcmp(fr_mode, "cold"), sync = !strcmp(fr_mode, "sync");
-    if (!cold && !sync && strcmp(fr_mode, "normal")) { fprintf(stderr, "vn7600d: unknown FlexRay mode %s (cold-helper|cold|sync|normal)\n", fr_mode); return -1; }
+    int helper = !strcmp(fr_mode, "cold-helper"), cold = helper || !strcmp(fr_mode, "cold"), sync = !strcmp(fr_mode, "sync"), spy = !strcmp(fr_mode, "spy");
+    if (!cold && !sync && !spy && strcmp(fr_mode, "normal")) { fprintf(stderr, "vn7600d: unknown FlexRay mode %s (cold-helper|cold|sync|normal|spy)\n", fr_mode); return -1; }
     c[38] = cold ? 1u : 0u; c[39] = (cold || sync) ? 1u : 0u;   // pKeySlotUsedForStartup / ForSync
     uint32_t attr = cold ? (fr_wakeup ? 4u : 2u) : (fr_wakeup ? 1u : 0u);   // XL_FR_MODE_*: wakeup 1, coldstart leading 2, both 4
     uint32_t p[32] = {0};
@@ -147,14 +148,15 @@ static int fr_setup(void)
         uint32_t k2[4] = {1, 4u | 3u << 8 | (fr_key + 1) << 16, 1u << 24, 8u | 1u << 8};   // Fujitsu coldstart CC, key slot + 1
         if (frcmd("startup frame Fujitsu", 0x20, 0x35, k2, 4)) return -1;
     }
-    memset(p, 0, sizeof p); p[0] = 0; p[1] = attr;
-    if (frcmd("mode E-Ray", 0x90, 0x34, p, 32)) return -1;
+    if (spy) { memset(p, 0, sizeof p); p[0] = 1; p[1] = 1; p[2] = 1; if (frcmd("spy", 0x1C, 0x65, p, 3)) return -1; }
+    else { memset(p, 0, sizeof p); p[0] = 0; p[1] = attr;
+    if (frcmd("mode E-Ray", 0x90, 0x34, p, 32)) return -1; }
     if (helper) { memset(p, 0, sizeof p); p[0] = 4; p[1] = 2; if (frcmd("mode Fujitsu", 0x90, 0x34, p, 32)) return -1; }
     memset(p, 0, sizeof p);
     if (frcmd("activate", 0x10, 0x02, p, 0)) return -1;
     fr_on = 1;
     fprintf(stderr, "vn7600d: FlexRay channel A active (%s, %u kbit/s), events -> udp %s\n",
-            helper ? "coldstart helper E-Ray+Fujitsu" : cold ? "coldstart node" : sync ? "sync node" : "integrating", c[1], fr_udp);
+            spy ? "spy, receive only" : helper ? "coldstart helper E-Ray+Fujitsu" : cold ? "coldstart node" : sync ? "sync node" : "integrating", c[1], fr_udp);
     return 0;
 }
 
@@ -188,6 +190,23 @@ static void fr_event(const uint8_t *e, int sz, int tag)
                          chn == 2 ? "B" : "A", tag == 0x81 ? "rx" : "txack",
                          e[0x1C] | e[0x1D] << 8, e[0x1E], e[0x18] | e[0x19] << 8, plen);
         for (int i = 0; i < plen && o < (int)sizeof line - 3; i++) o += snprintf(line + o, sizeof line - (size_t)o, "%02X", e[0x20 + i]);
+        fr_send(line);
+    } else if (tag == 0x8E && sz >= 0x2C) {
+        // spy frame, same layout as on the VN7610: +0x1E flags, +0x20 slot, +0x22 header CRC, +0x24 payload words,
+        // +0x25 cycle, +0x26 channel mask, +0x28 frame CRC (24 bit), payload at +0x2C
+        int plen = e[0x24] * 2, chm = e[0x26] | e[0x27] << 8;
+        if (0x2C + plen > sz) plen = sz - 0x2C;
+        int o = snprintf(line, sizeof line, "FR VN7600 %s spy slot=%u cycle=%u flags=0x%04X len=%d hcrc=0x%03X fcrc=0x%06X data=",
+                         (chm & 2) && !(chm & 1) ? "B" : "A", e[0x20] | e[0x21] << 8, e[0x25], e[0x1E], plen,
+                         e[0x22] | e[0x23] << 8, (unsigned)(e[0x28] | e[0x29] << 8 | e[0x2A] << 16));
+        for (int i = 0; i < plen && o < (int)sizeof line - 3; i++) o += snprintf(line + o, sizeof line - (size_t)o, "%02X", e[0x2C + i]);
+        fr_send(line);
+    } else if (tag == 0x8F && sz >= 0x1C) {
+        snprintf(line, sizeof line, "FR VN7600 symbol 0x%02X", g32(e, 0x18));
+        fr_send(line);
+    } else if (getenv("VN_FRDEBUG")) {
+        int o = snprintf(line, sizeof line, "FR VN7600 raw tag=0x%04X size=%d ", tag, sz);
+        for (int i = 0; i < sz && i < 96 && o < (int)sizeof line - 3; i++) o += snprintf(line + o, sizeof line - (size_t)o, "%02X", e[i]);
         fr_send(line);
     }
 }
@@ -338,7 +357,7 @@ int main(int argc, char **argv)
         else if (opt == 'K') fr_key = (unsigned)strtoul(optarg, NULL, 0);
         else if (opt == 'W') fr_wakeup = 1;
         else if (opt == 'U') fr_udp = optarg;
-        else { fprintf(stderr, "usage: vn7600d [-b bitrate] [-n 1..3] [-v vbase] [-f fwblock] [-l] [-F clustercfg [-M cold-helper|cold|sync|normal] [-K slot] [-W] [-U host:port]]\n"); return 2; }
+        else { fprintf(stderr, "usage: vn7600d [-b bitrate] [-n 1..3] [-v vbase] [-f fwblock] [-l] [-F clustercfg [-M cold-helper|cold|sync|normal|spy] [-K slot] [-W] [-U host:port]]\n"); return 2; }
     }
     if (nch < 1 || nch > MAXCH) nch = MAXCH;
     signal(SIGINT, on_sig); signal(SIGTERM, on_sig);

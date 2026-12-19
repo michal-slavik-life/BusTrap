@@ -10,12 +10,12 @@ CANoe and the XL API find familiar terms.
 
 | Mode (`-M`) | Node role on the bus | Typical use | Device commands | Status |
 |---|---|---|---|---|
-| `spy` | asynchronous monitor, never transmits, sees every frame incl. syntax errors, also when the cluster does not start | analyse a vehicle or HIL network, debug a startup that fails | spy configuration (VN7610 0x50465), baud rate only | **done** on VN7610 (frames with slot, cycle, flags, header/frame CRC, payload; symbols); VN7600 not yet |
+| `spy` | asynchronous monitor, never transmits, sees every frame incl. syntax errors, also when the cluster does not start | analyse a vehicle or HIL network, debug a startup that fails | spy configuration (VN7610 0x50465), baud rate only | **done** on VN7610 and VN7600 (frames with slot, cycle, flags, header/frame CRC, payload; symbols); VN7600 spy saw the VN7610 coldstart attempts |
 | `normal` | integrating non-coldstart node (synchronizes to the cluster, transmits in its own slots) | add test frames / restbus frames to a running network with real ECUs | SetMode(normal), no startup frame | **done** (VN7610, VN7600) |
 | `sync` | sync node, not coldstart: sends a sync frame in its key slot | replace a sync node of the vehicle (e.g. a missing ECU that was a sync node) | StartupAndSync(flags = sync), SetMode(normal) | **done** (VN7610 and VN7600, `-K` key slot) |
 | `cold` | coldstart node (leading or following, decided by the protocol) together with the ECUs | replace a coldstart ECU, so the cluster can start without it | StartupAndSync(flags = startup + sync), SetMode(coldstart) | **done**: VN7600 `cold` + VN7610 `cold` start the cluster together (2 coldstart nodes) |
 | `cold-helper` | the interface starts the cluster alone with two startup frames (two controllers) | **bench with a single ECU**: the ECU needs two other coldstart nodes, the interface provides both | VN7600: E-Ray slot 1 + Fujitsu coldstart CC slot 2 | **done** on VN7600 (`-M cold-helper`, default); VN7610 coldstart CC path not yet found |
-| `wakeup` (option) | sends the wakeup pattern on A and/or B before startup | ECUs with FlexRay wakeup, sleep/wakeup tests | startup attribute wakeup | option `-W` implemented, not yet verified on the bus |
+| `wakeup` (option) | sends the wakeup pattern on A and/or B before startup | ECUs with FlexRay wakeup, sleep/wakeup tests | startup attribute wakeup | option `-W` exists, but the VN7610 rejects SetMode with the wakeup attribute in the bridge sequence (result 4; accepted without transceiver setup in the probe) – open |
 
 Options for every active mode: channel A, B or A+B; key slot and slot offset/repetition from the
 cluster configuration; `allow-coldstart` and `halt`/`freeze` as runtime POC commands; restart after
