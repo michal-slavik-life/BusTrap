@@ -4,7 +4,9 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=/usr/local/bin/vnsync daemon --master VN1640A
+EnvironmentFile=-/etc/default/vnsync
+Environment="VNSYNC_ARGS=--master VN1640A"
+ExecStart=/usr/local/bin/vnsync daemon $VNSYNC_ARGS
 Restart=on-failure
 RestartSec=5
 

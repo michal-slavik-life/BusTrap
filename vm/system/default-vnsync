@@ -1,0 +1,2 @@
+# reference time base for vnsync (any device on the SYNC cable); BusTap Sync Setup changes it
+VNSYNC_ARGS="--master VN1640A"

@@ -21,6 +21,7 @@ struct SyncStatus: Decodable, Equatable {
         var frame_matches: Int? = nil
     }
     let master: String
+    var pulse_source: String? = nil
     let time: Double
     let devices: [Device]
 
@@ -123,17 +124,35 @@ extension DaemonControl {
     cat /run/vector/sync.json 2>/dev/null
     """
     static let syncResetScript = "sudo -n /usr/local/bin/vnsync reset; sleep 1.2\n" + syncStatusScript
+    /// name is checked alphanumeric by the caller
+    static func syncMasterScript(_ name: String) -> String { "sudo -n /usr/local/bin/vnsync master \(name); sleep 1.5\n" + syncStatusScript }
 }
 
 struct SyncSheet: View {
     @ObservedObject var model: AppModel
     private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
+    private var masterChoices: [String] {
+        let st = model.syncStatus
+        var names = (st?.devices ?? []).filter { $0.connected || $0.master }.map(\.name)
+        if let m = st?.master, !m.isEmpty, !names.contains(m) { names.insert(m, at: 0) }
+        return names
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Sync Setup").font(.title2)
-            Text("Interfaces connected with the SYNC cable share one time base. The master (\(model.syncStatus?.master ?? "VN1640A")) sends a pulse every second; vnsync measures each interface's drift against it and the constant offset between interfaces from CAN frames they both receive.")
+            Text("Interfaces connected with the SYNC cable share one time base. One interface sends a pulse every second; vnsync measures each interface's drift against the master and the constant offset between interfaces from CAN frames they both receive.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Picker("Master (time base)", selection: Binding(get: { model.syncStatus?.master ?? "" }, set: { model.setSyncMaster($0) })) {
+                    ForEach(masterChoices, id: \.self) { Text($0).tag($0) }
+                }
+                .frame(width: 280)
+                .help("The reference time base. Any interface on the SYNC cable can be the master; all others are mapped onto its clock.")
+                Text("Pulses from: \(model.syncStatus?.pulse_source.flatMap { $0.isEmpty ? nil : $0 } ?? "none (vn1640d -S not set)")")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 GridRow {
                     Text("Interface").bold(); Text("SYNC cable").bold(); Text("Drift").bold()

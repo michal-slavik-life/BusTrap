@@ -47,3 +47,11 @@ Debug switches: `VN_TSDUMP=1` (vn1640d: RX time stamps), `JCAN_SYNC_DUMP=1` (pul
 - BusTap (Mac) 0.7.8: button **Sync…** / menu Sync Setup: interfaces, SYNC cable connected or not, drift, pulse fit,
   offset; "Re-measure Offsets"; "Compensate" replaces the time stamp of received frames with the common time base
   (reads the TCP stream over ssh). Resolution in the app is about 0.25 µs (time stored as Double seconds).
+
+### Choosing the master (BusTap 0.7.9)
+
+The master is the reference time base and can be any interface on the SYNC cable (Sync Setup: picker
+"Master (time base)", or `sudo vnsync master VN7600`; kept in /etc/default/vnsync). It is independent of the interface
+that generates the pulses, which is still the VN1640A (`vn1640d -S`). Checked: master VN7600 -> VN1640A drift +18.47 ppm,
+offset −672 ns (the mirror of the VN1640A-master values). Generating the pulses on another interface is not done yet
+(VN7600 pulse command not confirmed; VN7610/VN5620 would use 0x20072 like the VN1640A).

@@ -221,6 +221,19 @@ final class AppModel: ObservableObject {
         }
     }
 
+    func setSyncMaster(_ name: String) {
+        guard !name.isEmpty, name != syncStatus?.master, name.allSatisfy({ $0.isLetter || $0.isNumber }) else { return }
+        syncBusy = true
+        DaemonControl.run(target: sshTarget, script: DaemonControl.syncMasterScript(name), timeout: 10) { [weak self] out, err in
+            guard let self else { return }
+            self.syncBusy = false
+            if let err { self.syncError = err; return }
+            let json = (out ?? "").split(separator: "\n", maxSplits: 1).dropFirst().joined()
+            if let st = SyncStatus.parse(json) { self.syncStatus = st; self.syncError = nil }
+            self.setStatus("Sync master: \(name)")
+        }
+    }
+
     func refreshDaemon(resetEdit: Bool = false) {
         guard !daemonBusy else { return }
         daemonBusy = true

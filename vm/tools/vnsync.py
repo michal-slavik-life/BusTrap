@@ -17,6 +17,10 @@ frames that both received from a shared bus. Results:
 usage: vnsync daemon [--master VN1640A] [--window 60]
        vnsync status            print /run/vector/sync.json
        vnsync reset             forget the measured frame offsets (daemon re-measures)
+       vnsync master NAME       use NAME (e.g. VN7600) as the reference time base; kept in /etc/default/vnsync
+
+The master is the reference time base. It does not have to be the device that generates the pulses (vn1640d -S):
+every device on the SYNC cable sees the same edges, so any of them can be the reference.
 """
 import json, os, socket, statistics, sys, threading, time
 from collections import deque
@@ -188,7 +192,7 @@ class Sync:
     # ---- output
     def status(self):
         now = time.monotonic_ns()
-        out = {"master": self.master_name, "time": time.time(), "devices": []}
+        out = {"master": self.master_name, "pulse_source": self.pulse_source(), "time": time.time(), "devices": []}
         with self.lock:
             for d in sorted(self.dev.values(), key=lambda x: (x.name != self.master_name, x.name)):
                 e = {"name": d.name, "master": d.name == self.master_name,
@@ -205,6 +209,15 @@ class Sync:
                                  frame_matches=len(fo))
                 out["devices"].append(e)
         return out
+
+    def pulse_source(self):
+        try:
+            for l in open("/etc/default/vn1640d"):
+                if l.startswith("VN1640D_ARGS=") and " -S " in " " + l.split("=", 1)[1].strip('"\n') + " ":
+                    return "VN1640A"
+        except OSError:
+            pass
+        return ""
 
     def broadcast(self, line):
         data = line.encode()
@@ -235,11 +248,20 @@ def daemon(args):
         while True:
             time.sleep(1)
             if os.path.exists(CMD):
-                if open(CMD).read().strip() == "reset":
-                    with s.lock:
+                c = open(CMD).read().split()
+                os.remove(CMD)
+                with s.lock:
+                    if c and c[0] in ("reset", "master"):
                         for d in s.dev.values():
                             d.frame_off.clear()
-                os.remove(CMD)
+                    if len(c) == 2 and c[0] == "master":
+                        s.master_name = c[1]
+                        s.host_fit = None
+                        for d in s.dev.values():
+                            d.fit = None
+                        for d in s.dev.values():
+                            s.refit(d)
+                        print("vnsync: master is now %s" % c[1], flush=True)
             tmp = STATUS + ".tmp"
             with open(tmp, "w") as f:
                 json.dump(s.status(), f, indent=1)
@@ -269,6 +291,10 @@ def main():
         daemon(a[1:])
     elif a[0] == "reset":
         open(CMD, "w").write("reset\n")
+    elif a[0] == "master" and len(a) == 2 and a[1].isalnum():
+        open(CMD, "w").write("master %s\n" % a[1])
+        with open("/etc/default/vnsync", "w") as f:
+            f.write('# reference time base for vnsync (any device on the SYNC cable)\nVNSYNC_ARGS="--master %s"\n' % a[1])
     else:
         print(__doc__)
         sys.exit(2)
