@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Example FIBEX for the lab cluster (10 Mbit/s, 5 ms cycle, 60 static slots of 16 bytes), written for
+     vnfibex tests. Not taken from a vehicle. -->
+<fx:FIBEX xmlns:fx="http://www.asam.net/xml/fbx" xmlns:ho="http://www.asam.net/xml"
+          xmlns:flexray="http://www.asam.net/xml/fbx/flexray"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" VERSION="3.1.0">
+  <fx:PROJECT ID="prj"><ho:SHORT-NAME>BusTapLab</ho:SHORT-NAME></fx:PROJECT>
+  <fx:ELEMENTS>
+    <fx:CLUSTERS>
+      <fx:CLUSTER ID="cl1" xsi:type="flexray:CLUSTER-TYPE">
+        <ho:SHORT-NAME>LabFlexRay</ho:SHORT-NAME>
+        <fx:SPEED>10000000</fx:SPEED>
+        <fx:IS-HIGH-LOW-BIT-ORDER>false</fx:IS-HIGH-LOW-BIT-ORDER>
+        <fx:BIT-COUNTING-POLICY>MONOTONE</fx:BIT-COUNTING-POLICY>
+        <fx:PROTOCOL xsi:type="flexray:PROTOCOL-TYPE">FlexRay</fx:PROTOCOL>
+        <fx:PROTOCOL-VERSION>2.1</fx:PROTOCOL-VERSION>
+        <fx:CHANNEL-REFS><fx:CHANNEL-REF ID-REF="chA"/></fx:CHANNEL-REFS>
+        <fx:MEDIUM>ELECTRICAL</fx:MEDIUM>
+        <flexray:COLD-START-ATTEMPTS>8</flexray:COLD-START-ATTEMPTS>
+        <flexray:ACTION-POINT-OFFSET>4</flexray:ACTION-POINT-OFFSET>
+        <flexray:DYNAMIC-SLOT-IDLE-PHASE>1</flexray:DYNAMIC-SLOT-IDLE-PHASE>
+        <flexray:MINISLOT>8</flexray:MINISLOT>
+        <flexray:MINISLOT-ACTION-POINT-OFFSET>3</flexray:MINISLOT-ACTION-POINT-OFFSET>
+        <flexray:N-I-T>1000</flexray:N-I-T>
+        <flexray:SAMPLE-CLOCK-PERIOD>0.0125</flexray:SAMPLE-CLOCK-PERIOD>
+        <flexray:STATIC-SLOT>40</flexray:STATIC-SLOT>
+        <flexray:SYMBOL-WINDOW>0</flexray:SYMBOL-WINDOW>
+        <flexray:T-S-S-TRANSMITTER>9</flexray:T-S-S-TRANSMITTER>
+        <flexray:WAKE-UP>
+          <flexray:WAKE-UP-SYMBOL-RX-IDLE>59</flexray:WAKE-UP-SYMBOL-RX-IDLE>
+          <flexray:WAKE-UP-SYMBOL-RX-LOW>55</flexray:WAKE-UP-SYMBOL-RX-LOW>
+          <flexray:WAKE-UP-SYMBOL-RX-WINDOW>301</flexray:WAKE-UP-SYMBOL-RX-WINDOW>
+          <flexray:WAKE-UP-SYMBOL-TX-IDLE>180</flexray:WAKE-UP-SYMBOL-TX-IDLE>
+          <flexray:WAKE-UP-SYMBOL-TX-LOW>60</flexray:WAKE-UP-SYMBOL-TX-LOW>
+        </flexray:WAKE-UP>
+        <flexray:LISTEN-NOISE>2</flexray:LISTEN-NOISE>
+        <flexray:MACRO-PER-CYCLE>5000</flexray:MACRO-PER-CYCLE>
+        <flexray:MACROTICK>1</flexray:MACROTICK>
+        <flexray:MAX-WITHOUT-CLOCK-CORRECTION-FATAL>2</flexray:MAX-WITHOUT-CLOCK-CORRECTION-FATAL>
+        <flexray:MAX-WITHOUT-CLOCK-CORRECTION-PASSIVE>2</flexray:MAX-WITHOUT-CLOCK-CORRECTION-PASSIVE>
+        <flexray:NETWORK-MANAGEMENT-VECTOR-LENGTH>0</flexray:NETWORK-MANAGEMENT-VECTOR-LENGTH>
+        <flexray:NUMBER-OF-MINISLOTS>200</flexray:NUMBER-OF-MINISLOTS>
+        <flexray:NUMBER-OF-STATIC-SLOTS>60</flexray:NUMBER-OF-STATIC-SLOTS>
+        <flexray:OFFSET-CORRECTION-START>4920</flexray:OFFSET-CORRECTION-START>
+        <flexray:PAYLOAD-LENGTH-STATIC>8</flexray:PAYLOAD-LENGTH-STATIC>
+        <flexray:SYNC-NODE-MAX>3</flexray:SYNC-NODE-MAX>
+        <flexray:CAS-RX-LOW-MAX>87</flexray:CAS-RX-LOW-MAX>
+        <flexray:BIT>0.1</flexray:BIT>
+        <flexray:CYCLE>5000</flexray:CYCLE>
+        <flexray:CLUSTER-DRIFT-DAMPING>2</flexray:CLUSTER-DRIFT-DAMPING>
+      </fx:CLUSTER>
+    </fx:CLUSTERS>
+    <fx:CHANNELS>
+      <fx:CHANNEL ID="chA" xsi:type="flexray:CHANNEL-TYPE">
+        <ho:SHORT-NAME>FlexRay_A</ho:SHORT-NAME>
+        <fx:FRAME-TRIGGERINGS>
+          <fx:FRAME-TRIGGERING ID="ft_gw"><fx:TIMINGS><fx:ABSOLUTELY-SCHEDULED-TIMING><fx:SLOT-ID>1</fx:SLOT-ID><fx:BASE-CYCLE>0</fx:BASE-CYCLE><fx:CYCLE-REPETITION>1</fx:CYCLE-REPETITION></fx:ABSOLUTELY-SCHEDULED-TIMING></fx:TIMINGS><fx:FRAME-REF ID-REF="f_gw"/></fx:FRAME-TRIGGERING>
+          <fx:FRAME-TRIGGERING ID="ft_brake"><fx:TIMINGS><fx:ABSOLUTELY-SCHEDULED-TIMING><fx:SLOT-ID>22</fx:SLOT-ID><fx:BASE-CYCLE>0</fx:BASE-CYCLE><fx:CYCLE-REPETITION>1</fx:CYCLE-REPETITION></fx:ABSOLUTELY-SCHEDULED-TIMING></fx:TIMINGS><fx:FRAME-REF ID-REF="f_brake"/></fx:FRAME-TRIGGERING>
+          <fx:FRAME-TRIGGERING ID="ft_eng0"><fx:TIMINGS><fx:ABSOLUTELY-SCHEDULED-TIMING><fx:SLOT-ID>23</fx:SLOT-ID><fx:BASE-CYCLE>0</fx:BASE-CYCLE><fx:CYCLE-REPETITION>2</fx:CYCLE-REPETITION></fx:ABSOLUTELY-SCHEDULED-TIMING></fx:TIMINGS><fx:FRAME-REF ID-REF="f_eng0"/></fx:FRAME-TRIGGERING>
+          <fx:FRAME-TRIGGERING ID="ft_eng1"><fx:TIMINGS><fx:ABSOLUTELY-SCHEDULED-TIMING><fx:SLOT-ID>23</fx:SLOT-ID><fx:BASE-CYCLE>1</fx:BASE-CYCLE><fx:CYCLE-REPETITION>4</fx:CYCLE-REPETITION></fx:ABSOLUTELY-SCHEDULED-TIMING></fx:TIMINGS><fx:FRAME-REF ID-REF="f_eng1"/></fx:FRAME-TRIGGERING>
+          <fx:FRAME-TRIGGERING ID="ft_diag"><fx:TIMINGS><fx:ABSOLUTELY-SCHEDULED-TIMING><fx:SLOT-ID>80</fx:SLOT-ID><fx:BASE-CYCLE>0</fx:BASE-CYCLE><fx:CYCLE-REPETITION>1</fx:CYCLE-REPETITION></fx:ABSOLUTELY-SCHEDULED-TIMING></fx:TIMINGS><fx:FRAME-REF ID-REF="f_diag"/></fx:FRAME-TRIGGERING>
+        </fx:FRAME-TRIGGERINGS>
+        <flexray:FLEXRAY-CHANNEL-NAME>A</flexray:FLEXRAY-CHANNEL-NAME>
+      </fx:CHANNEL>
+    </fx:CHANNELS>
+    <fx:ECUS>
+      <fx:ECU ID="ecu_gw"><ho:SHORT-NAME>Gateway</ho:SHORT-NAME>
+        <fx:CONTROLLERS><fx:CONTROLLER ID="ctrl_gw" xsi:type="flexray:CONTROLLER-TYPE"><ho:SHORT-NAME>GW_FR</ho:SHORT-NAME>
+          <flexray:KEY-SLOT-USAGE><flexray:STARTUP-SYNC>1</flexray:STARTUP-SYNC></flexray:KEY-SLOT-USAGE>
+          <flexray:MAX-DYNAMIC-PAYLOAD-LENGTH>0</flexray:MAX-DYNAMIC-PAYLOAD-LENGTH>
+          <flexray:CLUSTER-DRIFT-DAMPING>2</flexray:CLUSTER-DRIFT-DAMPING>
+          <flexray:DECODING-CORRECTION>56</flexray:DECODING-CORRECTION>
+          <flexray:LISTEN-TIMEOUT>401202</flexray:LISTEN-TIMEOUT>
+          <flexray:MAX-DRIFT>601</flexray:MAX-DRIFT>
+          <flexray:EXTERN-OFFSET-CORRECTION>0</flexray:EXTERN-OFFSET-CORRECTION>
+          <flexray:EXTERN-RATE-CORRECTION>0</flexray:EXTERN-RATE-CORRECTION>
+          <flexray:LATEST-TX>190</flexray:LATEST-TX>
+          <flexray:MICRO-PER-CYCLE>200000</flexray:MICRO-PER-CYCLE>
+          <flexray:OFFSET-CORRECTION-OUT>127</flexray:OFFSET-CORRECTION-OUT>
+          <flexray:RATE-CORRECTION-OUT>601</flexray:RATE-CORRECTION-OUT>
+          <flexray:SAMPLES-PER-MICROTICK>2</flexray:SAMPLES-PER-MICROTICK>
+          <flexray:DELAY-COMPENSATION-A>1</flexray:DELAY-COMPENSATION-A>
+          <flexray:DELAY-COMPENSATION-B>1</flexray:DELAY-COMPENSATION-B>
+          <flexray:WAKE-UP-PATTERN>33</flexray:WAKE-UP-PATTERN>
+          <flexray:ALLOW-HALT-DUE-TO-CLOCK>true</flexray:ALLOW-HALT-DUE-TO-CLOCK>
+          <flexray:ALLOW-PASSIVE-TO-ACTIVE>0</flexray:ALLOW-PASSIVE-TO-ACTIVE>
+          <flexray:ACCEPTED-STARTUP-RANGE>212</flexray:ACCEPTED-STARTUP-RANGE>
+          <flexray:MACRO-INITIAL-OFFSET-A>6</flexray:MACRO-INITIAL-OFFSET-A>
+          <flexray:MACRO-INITIAL-OFFSET-B>6</flexray:MACRO-INITIAL-OFFSET-B>
+          <flexray:MICRO-INITIAL-OFFSET-A>31</flexray:MICRO-INITIAL-OFFSET-A>
+          <flexray:MICRO-INITIAL-OFFSET-B>31</flexray:MICRO-INITIAL-OFFSET-B>
+          <flexray:SINGLE-SLOT-ENABLED>false</flexray:SINGLE-SLOT-ENABLED>
+          <flexray:MICROTICK>0.025</flexray:MICROTICK>
+          <flexray:KEY-SLOT-ID>1</flexray:KEY-SLOT-ID>
+        </fx:CONTROLLER></fx:CONTROLLERS>
+        <fx:CONNECTORS><fx:CONNECTOR ID="con_gw"><fx:CHANNEL-REF ID-REF="chA"/><fx:CONTROLLER-REF ID-REF="ctrl_gw"/>
+          <fx:OUTPUTS><fx:OUTPUT-PORT ID="op_gw"><fx:FRAME-TRIGGERING-REF ID-REF="ft_gw"/></fx:OUTPUT-PORT></fx:OUTPUTS>
+        </fx:CONNECTOR></fx:CONNECTORS>
+      </fx:ECU>
+      <fx:ECU ID="ecu_brake"><ho:SHORT-NAME>Brake</ho:SHORT-NAME>
+        <fx:CONTROLLERS><fx:CONTROLLER ID="ctrl_brake" xsi:type="flexray:CONTROLLER-TYPE"><ho:SHORT-NAME>BRK_FR</ho:SHORT-NAME>
+          <flexray:KEY-SLOT-USAGE><flexray:NONE/></flexray:KEY-SLOT-USAGE><flexray:MICROTICK>0.025</flexray:MICROTICK>
+        </fx:CONTROLLER></fx:CONTROLLERS>
+        <fx:CONNECTORS><fx:CONNECTOR ID="con_brake"><fx:CHANNEL-REF ID-REF="chA"/><fx:CONTROLLER-REF ID-REF="ctrl_brake"/>
+          <fx:OUTPUTS><fx:OUTPUT-PORT ID="op_brake"><fx:FRAME-TRIGGERING-REF ID-REF="ft_brake"/></fx:OUTPUT-PORT>
+            <fx:OUTPUT-PORT ID="op_diag"><fx:FRAME-TRIGGERING-REF ID-REF="ft_diag"/></fx:OUTPUT-PORT></fx:OUTPUTS>
+        </fx:CONNECTOR></fx:CONNECTORS>
+      </fx:ECU>
+      <fx:ECU ID="ecu_eng"><ho:SHORT-NAME>Engine</ho:SHORT-NAME>
+        <fx:CONTROLLERS><fx:CONTROLLER ID="ctrl_eng" xsi:type="flexray:CONTROLLER-TYPE"><ho:SHORT-NAME>ENG_FR</ho:SHORT-NAME>
+          <flexray:KEY-SLOT-USAGE><flexray:NONE/></flexray:KEY-SLOT-USAGE>
+        </fx:CONTROLLER></fx:CONTROLLERS>
+        <fx:CONNECTORS><fx:CONNECTOR ID="con_eng"><fx:CHANNEL-REF ID-REF="chA"/><fx:CONTROLLER-REF ID-REF="ctrl_eng"/>
+          <fx:OUTPUTS>
+            <fx:OUTPUT-PORT ID="op_eng0"><fx:FRAME-TRIGGERING-REF ID-REF="ft_eng0"/></fx:OUTPUT-PORT>
+            <fx:OUTPUT-PORT ID="op_eng1"><fx:FRAME-TRIGGERING-REF ID-REF="ft_eng1"/></fx:OUTPUT-PORT>
+          </fx:OUTPUTS>
+        </fx:CONNECTOR></fx:CONNECTORS>
+      </fx:ECU>
+    </fx:ECUS>
+    <fx:PDUS>
+      <fx:PDU ID="p_brake"><ho:SHORT-NAME>BrakeStatus</ho:SHORT-NAME><fx:BYTE-LENGTH>8</fx:BYTE-LENGTH><fx:PDU-TYPE>APPLICATION</fx:PDU-TYPE>
+        <fx:SIGNAL-INSTANCES>
+          <fx:SIGNAL-INSTANCE ID="si_bp"><fx:BIT-POSITION>16</fx:BIT-POSITION><fx:IS-HIGH-LOW-BYTE-ORDER>false</fx:IS-HIGH-LOW-BYTE-ORDER><fx:SIGNAL-REF ID-REF="s_bp"/></fx:SIGNAL-INSTANCE>
+          <fx:SIGNAL-INSTANCE ID="si_bl"><fx:BIT-POSITION>32</fx:BIT-POSITION><fx:IS-HIGH-LOW-BYTE-ORDER>false</fx:IS-HIGH-LOW-BYTE-ORDER><fx:SIGNAL-REF ID-REF="s_bl"/></fx:SIGNAL-INSTANCE>
+        </fx:SIGNAL-INSTANCES>
+      </fx:PDU>
+      <fx:PDU ID="p_eng0"><ho:SHORT-NAME>EngineSpeed</ho:SHORT-NAME><fx:BYTE-LENGTH>4</fx:BYTE-LENGTH><fx:PDU-TYPE>APPLICATION</fx:PDU-TYPE>
+        <fx:SIGNAL-INSTANCES>
+          <fx:SIGNAL-INSTANCE ID="si_rpm"><fx:BIT-POSITION>8</fx:BIT-POSITION><fx:IS-HIGH-LOW-BYTE-ORDER>true</fx:IS-HIGH-LOW-BYTE-ORDER><fx:SIGNAL-REF ID-REF="s_rpm"/></fx:SIGNAL-INSTANCE>
+        </fx:SIGNAL-INSTANCES>
+      </fx:PDU>
+      <fx:PDU ID="p_eng1"><ho:SHORT-NAME>EngineTemp</ho:SHORT-NAME><fx:BYTE-LENGTH>2</fx:BYTE-LENGTH><fx:PDU-TYPE>APPLICATION</fx:PDU-TYPE>
+        <fx:SIGNAL-INSTANCES>
+          <fx:SIGNAL-INSTANCE ID="si_temp"><fx:BIT-POSITION>0</fx:BIT-POSITION><fx:IS-HIGH-LOW-BYTE-ORDER>false</fx:IS-HIGH-LOW-BYTE-ORDER><fx:SIGNAL-REF ID-REF="s_temp"/></fx:SIGNAL-INSTANCE>
+        </fx:SIGNAL-INSTANCES>
+      </fx:PDU>
+    </fx:PDUS>
+    <fx:FRAMES>
+      <fx:FRAME ID="f_gw"><ho:SHORT-NAME>GW_Sync</ho:SHORT-NAME><fx:BYTE-LENGTH>16</fx:BYTE-LENGTH><fx:FRAME-TYPE>APPLICATION</fx:FRAME-TYPE></fx:FRAME>
+      <fx:FRAME ID="f_brake"><ho:SHORT-NAME>Brake_01</ho:SHORT-NAME><fx:BYTE-LENGTH>16</fx:BYTE-LENGTH><fx:FRAME-TYPE>APPLICATION</fx:FRAME-TYPE>
+        <fx:PDU-INSTANCES><fx:PDU-INSTANCE ID="pi_brake"><fx:PDU-REF ID-REF="p_brake"/><fx:BIT-POSITION>0</fx:BIT-POSITION><fx:IS-HIGH-LOW-BYTE-ORDER>false</fx:IS-HIGH-LOW-BYTE-ORDER><fx:PDU-UPDATE-BIT-POSITION>127</fx:PDU-UPDATE-BIT-POSITION></fx:PDU-INSTANCE></fx:PDU-INSTANCES>
+      </fx:FRAME>
+      <fx:FRAME ID="f_eng0"><ho:SHORT-NAME>Engine_01</ho:SHORT-NAME><fx:BYTE-LENGTH>16</fx:BYTE-LENGTH><fx:FRAME-TYPE>APPLICATION</fx:FRAME-TYPE>
+        <fx:PDU-INSTANCES><fx:PDU-INSTANCE ID="pi_eng0"><fx:PDU-REF ID-REF="p_eng0"/><fx:BIT-POSITION>0</fx:BIT-POSITION><fx:IS-HIGH-LOW-BYTE-ORDER>false</fx:IS-HIGH-LOW-BYTE-ORDER></fx:PDU-INSTANCE></fx:PDU-INSTANCES>
+      </fx:FRAME>
+      <fx:FRAME ID="f_eng1"><ho:SHORT-NAME>Engine_02</ho:SHORT-NAME><fx:BYTE-LENGTH>16</fx:BYTE-LENGTH><fx:FRAME-TYPE>APPLICATION</fx:FRAME-TYPE>
+        <fx:PDU-INSTANCES><fx:PDU-INSTANCE ID="pi_eng1"><fx:PDU-REF ID-REF="p_eng1"/><fx:BIT-POSITION>64</fx:BIT-POSITION><fx:IS-HIGH-LOW-BYTE-ORDER>false</fx:IS-HIGH-LOW-BYTE-ORDER></fx:PDU-INSTANCE></fx:PDU-INSTANCES>
+      </fx:FRAME>
+      <fx:FRAME ID="f_diag"><ho:SHORT-NAME>Brake_Dyn</ho:SHORT-NAME><fx:BYTE-LENGTH>6</fx:BYTE-LENGTH><fx:FRAME-TYPE>APPLICATION</fx:FRAME-TYPE>
+        <fx:SIGNAL-INSTANCES><fx:SIGNAL-INSTANCE ID="si_wear"><fx:BIT-POSITION>8</fx:BIT-POSITION><fx:IS-HIGH-LOW-BYTE-ORDER>false</fx:IS-HIGH-LOW-BYTE-ORDER><fx:SIGNAL-REF ID-REF="s_wear"/></fx:SIGNAL-INSTANCE></fx:SIGNAL-INSTANCES>
+      </fx:FRAME>
+    </fx:FRAMES>
+    <fx:SIGNALS>
+      <fx:SIGNAL ID="s_bp"><ho:SHORT-NAME>BrakePressure</ho:SHORT-NAME><fx:DEFAULT-VALUE>100</fx:DEFAULT-VALUE><fx:CODING-REF ID-REF="c_u16_01"/></fx:SIGNAL>
+      <fx:SIGNAL ID="s_bl"><ho:SHORT-NAME>BrakeLight</ho:SHORT-NAME><fx:CODING-REF ID-REF="c_u1"/></fx:SIGNAL>
+      <fx:SIGNAL ID="s_rpm"><ho:SHORT-NAME>EngineRpm</ho:SHORT-NAME><fx:DEFAULT-VALUE>3200</fx:DEFAULT-VALUE><fx:CODING-REF ID-REF="c_u16_025"/></fx:SIGNAL>
+      <fx:SIGNAL ID="s_temp"><ho:SHORT-NAME>CoolantTemp</ho:SHORT-NAME><fx:DEFAULT-VALUE>130</fx:DEFAULT-VALUE><fx:CODING-REF ID-REF="c_temp"/></fx:SIGNAL>
+      <fx:SIGNAL ID="s_wear"><ho:SHORT-NAME>PadWear</ho:SHORT-NAME><fx:DEFAULT-VALUE>42</fx:DEFAULT-VALUE><fx:CODING-REF ID-REF="c_temp"/></fx:SIGNAL>
+    </fx:SIGNALS>
+  </fx:ELEMENTS>
+  <fx:PROCESSING-INFORMATION>
+    <fx:CODINGS>
+      <fx:CODING ID="c_u1"><ho:SHORT-NAME>U1</ho:SHORT-NAME><ho:CODED-TYPE ho:BASE-DATA-TYPE="A_UINT8" CATEGORY="STANDARD-LENGTH-TYPE"><ho:BIT-LENGTH>1</ho:BIT-LENGTH></ho:CODED-TYPE></fx:CODING>
+      <fx:CODING ID="c_u16_01"><ho:SHORT-NAME>Pressure_0p1bar</ho:SHORT-NAME><ho:CODED-TYPE ho:BASE-DATA-TYPE="A_UINT16" CATEGORY="STANDARD-LENGTH-TYPE"><ho:BIT-LENGTH>16</ho:BIT-LENGTH></ho:CODED-TYPE>
+        <ho:COMPU-METHODS><ho:COMPU-METHOD><ho:SHORT-NAME>lin</ho:SHORT-NAME><ho:CATEGORY>LINEAR</ho:CATEGORY><ho:COMPU-INTERNAL-TO-PHYS><ho:COMPU-SCALES><ho:COMPU-SCALE><ho:COMPU-RATIONAL-COEFFS><ho:COMPU-NUMERATOR><ho:V>0</ho:V><ho:V>0.1</ho:V></ho:COMPU-NUMERATOR><ho:COMPU-DENOMINATOR><ho:V>1</ho:V></ho:COMPU-DENOMINATOR></ho:COMPU-RATIONAL-COEFFS></ho:COMPU-SCALE></ho:COMPU-SCALES></ho:COMPU-INTERNAL-TO-PHYS></ho:COMPU-METHOD></ho:COMPU-METHODS></fx:CODING>
+      <fx:CODING ID="c_u16_025"><ho:SHORT-NAME>Rpm_0p25</ho:SHORT-NAME><ho:CODED-TYPE ho:BASE-DATA-TYPE="A_UINT16" CATEGORY="STANDARD-LENGTH-TYPE"><ho:BIT-LENGTH>16</ho:BIT-LENGTH></ho:CODED-TYPE>
+        <ho:COMPU-METHODS><ho:COMPU-METHOD><ho:SHORT-NAME>lin</ho:SHORT-NAME><ho:CATEGORY>LINEAR</ho:CATEGORY><ho:COMPU-INTERNAL-TO-PHYS><ho:COMPU-SCALES><ho:COMPU-SCALE><ho:COMPU-RATIONAL-COEFFS><ho:COMPU-NUMERATOR><ho:V>0</ho:V><ho:V>0.25</ho:V></ho:COMPU-NUMERATOR><ho:COMPU-DENOMINATOR><ho:V>1</ho:V></ho:COMPU-DENOMINATOR></ho:COMPU-RATIONAL-COEFFS></ho:COMPU-SCALE></ho:COMPU-SCALES></ho:COMPU-INTERNAL-TO-PHYS></ho:COMPU-METHOD></ho:COMPU-METHODS></fx:CODING>
+      <fx:CODING ID="c_temp"><ho:SHORT-NAME>Temp_m40</ho:SHORT-NAME><ho:CODED-TYPE ho:BASE-DATA-TYPE="A_UINT8" CATEGORY="STANDARD-LENGTH-TYPE"><ho:BIT-LENGTH>8</ho:BIT-LENGTH></ho:CODED-TYPE>
+        <ho:COMPU-METHODS><ho:COMPU-METHOD><ho:SHORT-NAME>lin</ho:SHORT-NAME><ho:CATEGORY>LINEAR</ho:CATEGORY><ho:COMPU-INTERNAL-TO-PHYS><ho:COMPU-SCALES><ho:COMPU-SCALE><ho:COMPU-RATIONAL-COEFFS><ho:COMPU-NUMERATOR><ho:V>-40</ho:V><ho:V>1</ho:V></ho:COMPU-NUMERATOR><ho:COMPU-DENOMINATOR><ho:V>1</ho:V></ho:COMPU-DENOMINATOR></ho:COMPU-RATIONAL-COEFFS></ho:COMPU-SCALE></ho:COMPU-SCALES></ho:COMPU-INTERNAL-TO-PHYS></ho:COMPU-METHOD></ho:COMPU-METHODS></fx:CODING>
+    </fx:CODINGS>
+  </fx:PROCESSING-INFORMATION>
+</fx:FIBEX>

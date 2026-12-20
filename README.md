@@ -21,9 +21,9 @@ PEAK PCAN-USB  ─┘        pcand         └─ vcan4      ─┴─► socket
 | Interface | Bridge | CAN | FlexRay |
 |---|---|---|---|
 | VN1640A (4× CAN, CANpiggy) | `vn1640d` → vcan0..3 | receive + transmit | – |
-| VN7610 | `vn1640d -d VN7610` → vcan5 | receive + transmit | channel A: spy, normal, sync, coldstart; receive, transmit static slots |
+| VN7610 | `vn1640d -d VN7610` → vcan5 | receive + transmit | channels A, B, A+B: spy, normal, sync, coldstart; receive, transmit static and dynamic slots, restbus from FIBEX/ARXML |
 | VN5620 | `vn1640d -d VN5620` → vcan6 | receive + transmit | – (Ethernet: see below) |
-| VN7600 | `vn7600d` → vcan7..9 | receive + transmit | channel A: coldstart helper (starts a cluster alone), coldstart, sync, normal; receive |
+| VN7600 | `vn7600d` → vcan7..9 | receive + transmit | channels A, B, A+B (`-C`): coldstart helper (starts a cluster alone), coldstart, sync, normal; receive |
 | PEAK PCAN-USB | `pcand` → vcan4 | receive + transmit | – |
 
 Tested on Ubuntu 26.04 (arm64) in an [OrbStack](https://orbstack.dev) VM on a MacBook, with
@@ -34,8 +34,17 @@ slots of 16 bytes):
 - Events as UDP text lines (VN7610 → 127.0.0.1:29601, VN7600 → 127.0.0.1:29600):
   `FR VN7610 A rx slot=5 cycle=12 flags=0x0100 len=16 data=…` and `FR VN7610 status 0x02 NORMAL_ACTIVE`.
 - Transmit on the VN7610 with UDP text commands to 127.0.0.1:29611:
-  `TX slot=5 data=11223344 [mode=cyclic|single]`, `STOP slot=5` (the slot then sends null frames).
+  `TX slot=5 data=11223344 [mode=cyclic|single]`, `STOP slot=5` (the slot then sends null frames),
+  `REMOVE slot=5` (the slot is free again). Optional `ch=A|B|AB` per command (default A).
 - Operating modes (`-M spy|normal|sync|cold|cold-helper`, key slot `-K`): `docs/flexray-modes.md`.
+- Cycle multiplexing per frame: `TX slot=23 base=1 rep=4 data=…`; `mode=single` sends once; dynamic segment
+  slots with variable length (`TX slot=70 data=…`, needs pMaxPayloadLengthDynamic > 0 in the VN7610 configuration).
+- Restbus simulation from FIBEX (`vnfibex restbus file.xml --ecu ECU`): frames of missing ECUs with their slot
+  and cycle schedule, signal values, alive counters and AUTOSAR E2E (profiles 1 and 2), values changeable at
+  runtime, fault injection (missing frames, wrong E2E CRC, frozen or jumping counter); cluster configuration from
+  FIBEX (`vnfibex cfg`). AUTOSAR ARXML (4.x) works the same way as FIBEX. Details: `docs/flexray-restbus.md`.
+- Piggyback / transceiver detection: the bridges log the plug-in transceiver of each channel at start
+  (VN1640A, VN5620, VN7600), e.g. `PB_CAN_1051_CAP`. Details: `docs/piggy-detection.md`.
 - The command protocol is documented in `docs/vn7610-flexray-tx-re.md`.
 
 ## Time synchronization

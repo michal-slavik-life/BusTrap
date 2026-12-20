@@ -154,6 +154,7 @@ namespace jcan
         std::function<void(uint64_t ts, uint8_t src)> on_sync_pulse;
         // Optional hook: raw FlexRay events (tags 0x0080..0x008F and 0x0100, VN7610 FlexRay channel).
         std::function<void(const uint8_t* ev, uint16_t size)> on_fr_event;
+        std::function<void(const uint8_t* ev, uint16_t size)> on_trx_info;   // TRX_INFO (tag 0x0006): piggy / transceiver type per channel
 
         bool is_vn5620() const { return usb_pid_ == vector::k_pid_vn5620; }
         uint8_t resp_ep() const { return is_vn5620() ? 0x81 : vector::k_ep_cmd_resp_in; }
@@ -1133,6 +1134,13 @@ namespace jcan
                 if (!ts_have_ || raw >= ts_last_raw_ || (ts_last_raw_ - raw) > 0x80000000u)
                     ts_last_raw_ = raw;
                 ts_have_ = true;
+            }
+
+            if (tag == 0x0006)   // TRX_INFO, answer to GET_TRANSCEIVER_INFO 0x2002e (one event per channel)
+            {
+                if (on_trx_info)
+                    on_trx_info(data, size);
+                return;
             }
 
             if (usb_pid_ == vector::k_pid_vn7610 && ((tag >= 0x0080 && tag <= 0x008F) || tag == 0x0100))

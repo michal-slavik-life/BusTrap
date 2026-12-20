@@ -50,12 +50,15 @@ inst_fw vn7610_fpga.bin       /usr/local/share/vn7610d/vn7610_fpga.bin
 inst_fw vn7600_fwblock.bin    /usr/local/share/vn7600d/vn7600_fwblock.bin
 install -D -m 0644 "$VM/vn7600d/fr10m5ms.cfg" /usr/local/share/vn7600d/fr10m5ms.cfg
 install -D -m 0644 "$VM/vn7600d/fr10m5ms.cfg" /usr/local/share/vn7610d/fr10m5ms.cfg
+install -D -m 0644 "$VM/vectord/fr10m5ms-dyn.cfg" /usr/local/share/vn7610d/fr10m5ms-dyn.cfg
 
 echo "== services, udev, vcan"
 echo vcan > /etc/modules-load.d/vcan.conf
 modprobe vcan
 for i in 0 1 2 3 4 5 6 7 8 9; do ip link show vcan$i >/dev/null 2>&1 || ip link add vcan$i type vcan; ip link set vcan$i up; done
 install -m 0755 "$VM/tools/vnsync.py" /usr/local/bin/vnsync
+install -m 0755 "$VM/tools/vnfibex.py" /usr/local/bin/vnfibex
+install -m 0644 "$VM/tools/vnarxml.py" /usr/local/bin/vnarxml.py   # ARXML parser, imported by vnfibex
 for u in vn1640d vn7610d vn5620d vn7600d pcand socketcand vnsync; do
     install -m 0644 "$VM/system/$u.service" /etc/systemd/system/$u.service
     [ -f "$VM/system/default-$u" ] && { [ -f /etc/default/$u ] || install -m 0644 "$VM/system/default-$u" /etc/default/$u; }

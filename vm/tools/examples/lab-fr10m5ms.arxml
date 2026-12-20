@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<AUTOSAR xmlns="http://autosar.org/schema/r4.0">
+  <!-- Synthetic lab cluster expressed as AUTOSAR 4.x ARXML; the same system as
+       examples/lab-fr10m5ms.xml (FIBEX).  Not a vehicle file.  See vnarxml.py for
+       the import assumptions (A1..A8). -->
+  <AR-PACKAGES>
+    <AR-PACKAGE>
+      <SHORT-NAME>LabFlexRay</SHORT-NAME>
+      <ELEMENTS>
+
+        <FLEXRAY-CLUSTER-CONDITIONAL>
+          <FLEXRAY-CLUSTER>
+            <SHORT-NAME>LabFlexRay</SHORT-NAME>
+            <BAUDRATE>10000000</BAUDRATE>
+            <MACRO-PER-CYCLE>5000</MACRO-PER-CYCLE>
+            <NUMBER-OF-STATIC-SLOTS>60</NUMBER-OF-STATIC-SLOTS>
+            <NUMBER-OF-MINISLOTS>200</NUMBER-OF-MINISLOTS>
+            <PAYLOAD-LENGTH-STATIC>8</PAYLOAD-LENGTH-STATIC>
+            <STATIC-SLOT-DURATION>40</STATIC-SLOT-DURATION>
+          </FLEXRAY-CLUSTER>
+        </FLEXRAY-CLUSTER-CONDITIONAL>
+
+        <FLEXRAY-PHYSICAL-CHANNEL>
+          <SHORT-NAME>FlexRay_A</SHORT-NAME>
+          <CHANNEL-NAME>A</CHANNEL-NAME>
+        </FLEXRAY-PHYSICAL-CHANNEL>
+
+        <!-- ================= frame triggerings ================= -->
+        <FLEXRAY-FRAME-TRIGGERING>
+          <SHORT-NAME>FT_GW_Sync</SHORT-NAME>
+          <FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+            <SLOT-ID>1</SLOT-ID>
+            <COMMUNICATION-CYCLE>
+              <BASE-CYCLE>0</BASE-CYCLE>
+              <CYCLE-REPETITION>1</CYCLE-REPETITION>
+            </COMMUNICATION-CYCLE>
+          </FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+          <FRAME-REF DEST="FLEXRAY-FRAME">/LabFlexRay/GW_Sync</FRAME-REF>
+        </FLEXRAY-FRAME-TRIGGERING>
+
+        <FLEXRAY-FRAME-TRIGGERING>
+          <SHORT-NAME>FT_Brake_01</SHORT-NAME>
+          <FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+            <SLOT-ID>22</SLOT-ID>
+            <COMMUNICATION-CYCLE>
+              <BASE-CYCLE>0</BASE-CYCLE>
+              <CYCLE-REPETITION>1</CYCLE-REPETITION>
+            </COMMUNICATION-CYCLE>
+          </FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+          <FRAME-REF DEST="FLEXRAY-FRAME">/LabFlexRay/Brake_01</FRAME-REF>
+        </FLEXRAY-FRAME-TRIGGERING>
+
+        <FLEXRAY-FRAME-TRIGGERING>
+          <SHORT-NAME>FT_Engine_01</SHORT-NAME>
+          <FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+            <SLOT-ID>23</SLOT-ID>
+            <COMMUNICATION-CYCLE>
+              <BASE-CYCLE>0</BASE-CYCLE>
+              <CYCLE-REPETITION>2</CYCLE-REPETITION>
+            </COMMUNICATION-CYCLE>
+          </FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+          <FRAME-REF DEST="FLEXRAY-FRAME">/LabFlexRay/Engine_01</FRAME-REF>
+        </FLEXRAY-FRAME-TRIGGERING>
+
+        <FLEXRAY-FRAME-TRIGGERING>
+          <SHORT-NAME>FT_Engine_02</SHORT-NAME>
+          <FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+            <SLOT-ID>23</SLOT-ID>
+            <COMMUNICATION-CYCLE>
+              <BASE-CYCLE>1</BASE-CYCLE>
+              <CYCLE-REPETITION>4</CYCLE-REPETITION>
+            </COMMUNICATION-CYCLE>
+          </FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+          <FRAME-REF DEST="FLEXRAY-FRAME">/LabFlexRay/Engine_02</FRAME-REF>
+        </FLEXRAY-FRAME-TRIGGERING>
+
+        <FLEXRAY-FRAME-TRIGGERING>
+          <SHORT-NAME>FT_Brake_Dyn</SHORT-NAME>
+          <FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+            <SLOT-ID>80</SLOT-ID>
+            <COMMUNICATION-CYCLE>
+              <BASE-CYCLE>0</BASE-CYCLE>
+              <CYCLE-REPETITION>1</CYCLE-REPETITION>
+            </COMMUNICATION-CYCLE>
+          </FLEXRAY-ABSOLUTELY-SCHEDULED-TIMING>
+          <FRAME-REF DEST="FLEXRAY-FRAME">/LabFlexRay/Brake_Dyn</FRAME-REF>
+        </FLEXRAY-FRAME-TRIGGERING>
+
+        <!-- ================= frames ================= -->
+        <FLEXRAY-FRAME>
+          <SHORT-NAME>GW_Sync</SHORT-NAME>
+          <FRAME-LENGTH>16</FRAME-LENGTH>
+        </FLEXRAY-FRAME>
+
+        <FLEXRAY-FRAME>
+          <SHORT-NAME>Brake_01</SHORT-NAME>
+          <FRAME-LENGTH>16</FRAME-LENGTH>
+          <PDU-TO-FRAME-MAPPINGS>
+            <PDU-TO-FRAME-MAPPING>
+              <START-POSITION>0</START-POSITION>
+              <PACKING-BYTE-ORDER>LEAST-SIGNIFICANT-FIRST</PACKING-BYTE-ORDER>
+              <PDU-REF DEST="I-SIGNAL-I-PDU">/LabFlexRay/BrakeStatus</PDU-REF>
+            </PDU-TO-FRAME-MAPPING>
+          </PDU-TO-FRAME-MAPPINGS>
+        </FLEXRAY-FRAME>
+
+        <FLEXRAY-FRAME>
+          <SHORT-NAME>Engine_01</SHORT-NAME>
+          <FRAME-LENGTH>16</FRAME-LENGTH>
+          <PDU-TO-FRAME-MAPPINGS>
+            <PDU-TO-FRAME-MAPPING>
+              <START-POSITION>0</START-POSITION>
+              <PACKING-BYTE-ORDER>LEAST-SIGNIFICANT-FIRST</PACKING-BYTE-ORDER>
+              <PDU-REF DEST="I-SIGNAL-I-PDU">/LabFlexRay/EngineSpeed</PDU-REF>
+            </PDU-TO-FRAME-MAPPING>
+          </PDU-TO-FRAME-MAPPINGS>
+        </FLEXRAY-FRAME>
+
+        <FLEXRAY-FRAME>
+          <SHORT-NAME>Engine_02</SHORT-NAME>
+          <FRAME-LENGTH>16</FRAME-LENGTH>
+          <PDU-TO-FRAME-MAPPINGS>
+            <PDU-TO-FRAME-MAPPING>
+              <START-POSITION>64</START-POSITION>
+              <PACKING-BYTE-ORDER>LEAST-SIGNIFICANT-FIRST</PACKING-BYTE-ORDER>
+              <PDU-REF DEST="I-SIGNAL-I-PDU">/LabFlexRay/EngineTemp</PDU-REF>
+            </PDU-TO-FRAME-MAPPING>
+          </PDU-TO-FRAME-MAPPINGS>
+        </FLEXRAY-FRAME>
+
+        <FLEXRAY-FRAME>
+          <SHORT-NAME>Brake_Dyn</SHORT-NAME>
+          <FRAME-LENGTH>6</FRAME-LENGTH>
+          <PDU-TO-FRAME-MAPPINGS>
+            <PDU-TO-FRAME-MAPPING>
+              <START-POSITION>0</START-POSITION>
+              <PACKING-BYTE-ORDER>LEAST-SIGNIFICANT-FIRST</PACKING-BYTE-ORDER>
+              <PDU-REF DEST="I-SIGNAL-I-PDU">/LabFlexRay/BrakeDynStatus</PDU-REF>
+            </PDU-TO-FRAME-MAPPING>
+          </PDU-TO-FRAME-MAPPINGS>
+        </FLEXRAY-FRAME>
+
+        <!-- ================= I-SIGNAL-I-PDUs ================= -->
+        <I-SIGNAL-I-PDU>
+          <SHORT-NAME>BrakeStatus</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+          <UPDATE-INDICATION-BIT-POSITION>127</UPDATE-INDICATION-BIT-POSITION>
+          <I-SIGNAL-TO-PDU-MAPPINGS>
+            <I-SIGNAL-TO-PDU-MAPPING>
+              <START-POSITION>16</START-POSITION>
+              <PACKING-BYTE-ORDER>LEAST-SIGNIFICANT-FIRST</PACKING-BYTE-ORDER>
+              <I-SIGNAL-REF DEST="I-SIGNAL">/LabFlexRay/BrakePressure</I-SIGNAL-REF>
+            </I-SIGNAL-TO-PDU-MAPPING>
+            <I-SIGNAL-TO-PDU-MAPPING>
+              <START-POSITION>32</START-POSITION>
+              <PACKING-BYTE-ORDER>LEAST-SIGNIFICANT-FIRST</PACKING-BYTE-ORDER>
+              <I-SIGNAL-REF DEST="I-SIGNAL">/LabFlexRay/BrakeLight</I-SIGNAL-REF>
+            </I-SIGNAL-TO-PDU-MAPPING>
+          </I-SIGNAL-TO-PDU-MAPPINGS>
+        </I-SIGNAL-I-PDU>
+
+        <I-SIGNAL-I-PDU>
+          <SHORT-NAME>EngineSpeed</SHORT-NAME>
+          <LENGTH>4</LENGTH>
+          <I-SIGNAL-TO-PDU-MAPPINGS>
+            <I-SIGNAL-TO-PDU-MAPPING>
+              <!-- EngineRpm is 16 bits, MOST-SIGNIFICANT-FIRST.  Per assumption A2 the
+                   START-POSITION of an MSB-first signal is its MSB bit index, so 23
+                   (= FIBEX BIT-POSITION 8 + 16 - 1) normalises back to FIBEX bit 8. -->
+              <START-POSITION>23</START-POSITION>
+              <PACKING-BYTE-ORDER>MOST-SIGNIFICANT-FIRST</PACKING-BYTE-ORDER>
+              <I-SIGNAL-REF DEST="I-SIGNAL">/LabFlexRay/EngineRpm</I-SIGNAL-REF>
+            </I-SIGNAL-TO-PDU-MAPPING>
+          </I-SIGNAL-TO-PDU-MAPPINGS>
+        </I-SIGNAL-I-PDU>
+
+        <I-SIGNAL-I-PDU>
+          <SHORT-NAME>EngineTemp</SHORT-NAME>
+          <LENGTH>2</LENGTH>
+          <I-SIGNAL-TO-PDU-MAPPINGS>
+            <I-SIGNAL-TO-PDU-MAPPING>
+              <START-POSITION>0</START-POSITION>
+              <PACKING-BYTE-ORDER>LEAST-SIGNIFICANT-FIRST</PACKING-BYTE-ORDER>
+              <I-SIGNAL-REF DEST="I-SIGNAL">/LabFlexRay/CoolantTemp</I-SIGNAL-REF>
+            </I-SIGNAL-TO-PDU-MAPPING>
+          </I-SIGNAL-TO-PDU-MAPPINGS>
+        </I-SIGNAL-I-PDU>
+
+        <!-- FIBEX carries PadWear directly in the frame; ARXML wraps it in an I-PDU
+             (assumption A7).  Bit layout is preserved. -->
+        <I-SIGNAL-I-PDU>
+          <SHORT-NAME>BrakeDynStatus</SHORT-NAME>
+          <LENGTH>2</LENGTH>
+          <I-SIGNAL-TO-PDU-MAPPINGS>
+            <I-SIGNAL-TO-PDU-MAPPING>
+              <START-POSITION>8</START-POSITION>
+              <PACKING-BYTE-ORDER>LEAST-SIGNIFICANT-FIRST</PACKING-BYTE-ORDER>
+              <I-SIGNAL-REF DEST="I-SIGNAL">/LabFlexRay/PadWear</I-SIGNAL-REF>
+            </I-SIGNAL-TO-PDU-MAPPING>
+          </I-SIGNAL-TO-PDU-MAPPINGS>
+        </I-SIGNAL-I-PDU>
+
+        <!-- ================= I-SIGNALs ================= -->
+        <I-SIGNAL>
+          <SHORT-NAME>BrakePressure</SHORT-NAME>
+          <LENGTH>16</LENGTH>
+          <INIT-VALUE>100</INIT-VALUE>
+          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/LabFlexRay/BrakePressure_ss</SYSTEM-SIGNAL-REF>
+        </I-SIGNAL>
+
+        <I-SIGNAL>
+          <SHORT-NAME>BrakeLight</SHORT-NAME>
+          <LENGTH>1</LENGTH>
+          <INIT-VALUE>0</INIT-VALUE>
+        </I-SIGNAL>
+
+        <I-SIGNAL>
+          <SHORT-NAME>EngineRpm</SHORT-NAME>
+          <LENGTH>16</LENGTH>
+          <INIT-VALUE>3200</INIT-VALUE>
+          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/LabFlexRay/EngineRpm_ss</SYSTEM-SIGNAL-REF>
+        </I-SIGNAL>
+
+        <I-SIGNAL>
+          <SHORT-NAME>CoolantTemp</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+          <INIT-VALUE>130</INIT-VALUE>
+          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/LabFlexRay/CoolantTemp_ss</SYSTEM-SIGNAL-REF>
+        </I-SIGNAL>
+
+        <I-SIGNAL>
+          <SHORT-NAME>PadWear</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+          <INIT-VALUE>42</INIT-VALUE>
+          <SYSTEM-SIGNAL-REF DEST="SYSTEM-SIGNAL">/LabFlexRay/PadWear_ss</SYSTEM-SIGNAL-REF>
+        </I-SIGNAL>
+
+        <!-- ================= SYSTEM-SIGNALs (compu links) ================= -->
+        <SYSTEM-SIGNAL>
+          <SHORT-NAME>BrakePressure_ss</SHORT-NAME>
+          <LENGTH>16</LENGTH>
+          <COMPU-METHOD-REF DEST="COMPU-METHOD">/LabFlexRay/CompuPressure</COMPU-METHOD-REF>
+        </SYSTEM-SIGNAL>
+        <SYSTEM-SIGNAL>
+          <SHORT-NAME>EngineRpm_ss</SHORT-NAME>
+          <LENGTH>16</LENGTH>
+          <COMPU-METHOD-REF DEST="COMPU-METHOD">/LabFlexRay/CompuRpm</COMPU-METHOD-REF>
+        </SYSTEM-SIGNAL>
+        <SYSTEM-SIGNAL>
+          <SHORT-NAME>CoolantTemp_ss</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+          <COMPU-METHOD-REF DEST="COMPU-METHOD">/LabFlexRay/CompuTemp</COMPU-METHOD-REF>
+        </SYSTEM-SIGNAL>
+        <SYSTEM-SIGNAL>
+          <SHORT-NAME>PadWear_ss</SHORT-NAME>
+          <LENGTH>8</LENGTH>
+          <COMPU-METHOD-REF DEST="COMPU-METHOD">/LabFlexRay/CompuTemp</COMPU-METHOD-REF>
+        </SYSTEM-SIGNAL>
+
+        <!-- ================= COMPU-METHODs (LINEAR) ================= -->
+        <COMPU-METHOD>
+          <SHORT-NAME>CompuPressure</SHORT-NAME>
+          <CATEGORY>LINEAR</CATEGORY>
+          <COMPU-INTERNAL-TO-PHYS>
+            <COMPU-SCALES>
+              <COMPU-SCALE>
+                <COMPU-RATIONAL-COEFFS>
+                  <COMPU-NUMERATOR><V>0</V><V>0.1</V></COMPU-NUMERATOR>
+                  <COMPU-DENOMINATOR><V>1</V></COMPU-DENOMINATOR>
+                </COMPU-RATIONAL-COEFFS>
+              </COMPU-SCALE>
+            </COMPU-SCALES>
+          </COMPU-INTERNAL-TO-PHYS>
+        </COMPU-METHOD>
+        <COMPU-METHOD>
+          <SHORT-NAME>CompuRpm</SHORT-NAME>
+          <CATEGORY>LINEAR</CATEGORY>
+          <COMPU-INTERNAL-TO-PHYS>
+            <COMPU-SCALES>
+              <COMPU-SCALE>
+                <COMPU-RATIONAL-COEFFS>
+                  <COMPU-NUMERATOR><V>0</V><V>0.25</V></COMPU-NUMERATOR>
+                  <COMPU-DENOMINATOR><V>1</V></COMPU-DENOMINATOR>
+                </COMPU-RATIONAL-COEFFS>
+              </COMPU-SCALE>
+            </COMPU-SCALES>
+          </COMPU-INTERNAL-TO-PHYS>
+        </COMPU-METHOD>
+        <COMPU-METHOD>
+          <SHORT-NAME>CompuTemp</SHORT-NAME>
+          <CATEGORY>LINEAR</CATEGORY>
+          <COMPU-INTERNAL-TO-PHYS>
+            <COMPU-SCALES>
+              <COMPU-SCALE>
+                <COMPU-RATIONAL-COEFFS>
+                  <COMPU-NUMERATOR><V>-40</V><V>1</V></COMPU-NUMERATOR>
+                  <COMPU-DENOMINATOR><V>1</V></COMPU-DENOMINATOR>
+                </COMPU-RATIONAL-COEFFS>
+              </COMPU-SCALE>
+            </COMPU-SCALES>
+          </COMPU-INTERNAL-TO-PHYS>
+        </COMPU-METHOD>
+
+        <!-- ================= ECUs ================= -->
+        <ECU-INSTANCE>
+          <SHORT-NAME>Gateway</SHORT-NAME>
+          <FLEXRAY-COMMUNICATION-CONTROLLER-CONDITIONAL>
+            <FLEXRAY-COMMUNICATION-CONTROLLER>
+              <KEY-SLOT-ID>1</KEY-SLOT-ID>
+              <KEY-SLOT-USED-FOR-START-UP>true</KEY-SLOT-USED-FOR-START-UP>
+              <LATEST-TX>190</LATEST-TX>
+              <MICRO-PER-CYCLE>200000</MICRO-PER-CYCLE>
+            </FLEXRAY-COMMUNICATION-CONTROLLER>
+          </FLEXRAY-COMMUNICATION-CONTROLLER-CONDITIONAL>
+          <FRAME-PORTS>
+            <FRAME-PORT>
+              <SHORT-NAME>Gateway_FP_GW_Sync</SHORT-NAME>
+              <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+              <FRAME-TRIGGERING-REF DEST="FLEXRAY-FRAME-TRIGGERING">/LabFlexRay/FT_GW_Sync</FRAME-TRIGGERING-REF>
+            </FRAME-PORT>
+          </FRAME-PORTS>
+        </ECU-INSTANCE>
+
+        <ECU-INSTANCE>
+          <SHORT-NAME>Brake</SHORT-NAME>
+          <FLEXRAY-COMMUNICATION-CONTROLLER-CONDITIONAL>
+            <FLEXRAY-COMMUNICATION-CONTROLLER>
+              <MICROTICK>0.025</MICROTICK>
+            </FLEXRAY-COMMUNICATION-CONTROLLER>
+          </FLEXRAY-COMMUNICATION-CONTROLLER-CONDITIONAL>
+          <FRAME-PORTS>
+            <FRAME-PORT>
+              <SHORT-NAME>Brake_FP_Brake_01</SHORT-NAME>
+              <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+              <FRAME-TRIGGERING-REF DEST="FLEXRAY-FRAME-TRIGGERING">/LabFlexRay/FT_Brake_01</FRAME-TRIGGERING-REF>
+            </FRAME-PORT>
+            <FRAME-PORT>
+              <SHORT-NAME>Brake_FP_Brake_Dyn</SHORT-NAME>
+              <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+              <FRAME-TRIGGERING-REF DEST="FLEXRAY-FRAME-TRIGGERING">/LabFlexRay/FT_Brake_Dyn</FRAME-TRIGGERING-REF>
+            </FRAME-PORT>
+          </FRAME-PORTS>
+        </ECU-INSTANCE>
+
+        <ECU-INSTANCE>
+          <SHORT-NAME>Engine</SHORT-NAME>
+          <FLEXRAY-COMMUNICATION-CONTROLLER-CONDITIONAL>
+            <FLEXRAY-COMMUNICATION-CONTROLLER/>
+          </FLEXRAY-COMMUNICATION-CONTROLLER-CONDITIONAL>
+          <FRAME-PORTS>
+            <FRAME-PORT>
+              <SHORT-NAME>Engine_FP_Engine_01</SHORT-NAME>
+              <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+              <FRAME-TRIGGERING-REF DEST="FLEXRAY-FRAME-TRIGGERING">/LabFlexRay/FT_Engine_01</FRAME-TRIGGERING-REF>
+            </FRAME-PORT>
+            <FRAME-PORT>
+              <SHORT-NAME>Engine_FP_Engine_02</SHORT-NAME>
+              <COMMUNICATION-DIRECTION>OUT</COMMUNICATION-DIRECTION>
+              <FRAME-TRIGGERING-REF DEST="FLEXRAY-FRAME-TRIGGERING">/LabFlexRay/FT_Engine_02</FRAME-TRIGGERING-REF>
+            </FRAME-PORT>
+          </FRAME-PORTS>
+        </ECU-INSTANCE>
+
+      </ELEMENTS>
+    </AR-PACKAGE>
+  </AR-PACKAGES>
+</AUTOSAR>

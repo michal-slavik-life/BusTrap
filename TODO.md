@@ -12,6 +12,8 @@ Digital input/output of the interfaces (VN7600 trigger pins, VN5620 I/O port, VN
 pinouts to be checked against the manuals).
 - Read input edges as events with time stamp (log next to the CAN/FlexRay traces).
 - Set outputs, start a trace or a transmit list on a trigger.
+- Switch each I/O pin between input and output; read analog inputs where the interface has them. The I/O
+  channels already report themselves (bus type 0x40 in the transceiver info, see docs/piggy-detection.md).
 
 ## 3. Ethernet
 Automotive Ethernet on the VN5620 is blocked: the device requires an authentication by Vector's driver,
@@ -28,8 +30,9 @@ A tool in the style of the Vector Hardware Config: one place to see and set up a
 
 ## 5. FlexRay operating modes
 Extend the FlexRay modes for ECU development: spy (asynchronous monitor), normal, sync node,
-coldstart node, coldstart helper for a bench with one ECU (done), wakeup (open); cluster configuration from
-FIBEX/ARXML, restbus simulation, fault injection. Design: `docs/flexray-modes.md`.
+coldstart node, coldstart helper for a bench with one ECU (done), wakeup (open); cluster configuration and
+restbus simulation from FIBEX with E2E (done, static and dynamic segment, channel A); fault injection in the restbus
+(done: missing frames, wrong E2E CRC, counter faults); ARXML and channel B (done); wakeup, frame-level faults (open). Design: `docs/flexray-modes.md`.
 
 ## 6. K-Line (VN1640A)
 

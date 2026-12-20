@@ -25,7 +25,8 @@
 //    0x80 start of cycle. Frame events: +0x08 u16 FR channel (1 = A), +0x18 u16 flags,
 //    +0x1A u16 header CRC, +0x1C u16 slot, +0x1E u8 cycle, +0x1F u8 payload length (words), +0x20 data.
 //
-// usage: vn7600d [-b BITRATE] [-n NCH] [-v VBASE] [-f FWBLOCK] [-l] [-F CLUSTERCFG [-M MODE] [-K SLOT] [-W] [-U HOST:PORT]] [-Y HOST:PORT|off]
+// usage: vn7600d [-b BITRATE] [-n NCH] [-v VBASE] [-f FWBLOCK] [-l] [-F CLUSTERCFG [-M MODE] [-K SLOT] [-W] [-C A|B|AB] [-U HOST:PORT]] [-Y HOST:PORT|off]
+//   -C ch     FlexRay channel(s): A (default), B or AB (both; verified 2026-12-19 as coldstart helper)
 //   CAN1..CANn -> vcan<VBASE>..  (default -n 3 -v 7: vcan7, vcan8, vcan9), -l = listen only
 //   -F file   enable FlexRay with this cluster config (79 numbers, XLfrClusterConfig order)
 //   -M mode   FlexRay operating mode (docs/flexray-modes.md):
@@ -74,7 +75,9 @@ static const char *fwpath = "/usr/local/share/vn7600d/vn7600_fwblock.bin";
 static pthread_mutex_t cmd_mx = PTHREAD_MUTEX_INITIALIZER;
 static const char *fr_cfg = NULL, *fr_mode = "cold-helper", *fr_udp = "127.0.0.1:29600";
 static unsigned fr_key = 1; static int fr_wakeup = 0;
+static unsigned fr_chmask = 1;   // -C A|B|AB: FlexRay channel(s) of this node (pChannels)
 static int raw_debug = 0;  // env VN_RAWDEBUG=1
+static volatile uint64_t trx_log_until = 0;   // set when 0x60 GetTransceiverInfo was sent
 static const char *sync_udp = "127.0.0.1:29620";
 static int ts_sock = -1; static struct sockaddr_in ts_addr;
 static uint32_t ts_last = 0; static uint64_t ts_wraps = 0; static int ts_have = 0;
@@ -144,6 +147,10 @@ static int fr_setup(void)
     int helper = !strcmp(fr_mode, "cold-helper"), cold = helper || !strcmp(fr_mode, "cold"), sync = !strcmp(fr_mode, "sync"), spy = !strcmp(fr_mode, "spy");
     if (!cold && !sync && !spy && strcmp(fr_mode, "normal")) { fprintf(stderr, "vn7600d: unknown FlexRay mode %s (cold-helper|cold|sync|normal|spy)\n", fr_mode); return -1; }
     c[38] = cold ? 1u : 0u; c[39] = (cold || sync) ? 1u : 0u;   // pKeySlotUsedForStartup / ForSync
+    if (!fr_chmask) fr_chmask = 1;
+    c[31] = fr_chmask; c[59] |= fr_chmask;                        // pChannels, gChannels
+    unsigned keych = fr_chmask;                                    // channel(s) of the key slot (sync/startup) frame
+    if (getenv("VN_FR_KEYCH")) keych = (unsigned)atoi(getenv("VN_FR_KEYCH")) & 3u;   // lab: e.g. pChannels A+B, sync only on B
     uint32_t attr = cold ? (fr_wakeup ? 4u : 2u) : (fr_wakeup ? 1u : 0u);   // XL_FR_MODE_*: wakeup 1, coldstart leading 2, both 4
     uint32_t p[32] = {0};
     frcmd("deactivate", 0x10, 0x03, p, 0);
@@ -151,11 +158,11 @@ static int fr_setup(void)
     if (frcmd("transceiver", 0x18, 0x37, p, 2)) return -1;
     if (frcmd("cluster config", 0x154, 0x33, c, 79)) return -1;
     if (cold || sync) {
-        uint32_t k[4] = {helper ? 1u : 0u, 1u | (cold ? 3u : 2u) << 8 | fr_key << 16, 1u << 24, 8u | 1u << 8};  // E-Ray, key slot
+        uint32_t k[4] = {helper ? 1u : 0u, keych | (cold ? 3u : 2u) << 8 | fr_key << 16, 1u << 24, 8u | 1u << 8};  // E-Ray, key slot, channel mask
         if (frcmd("key slot frame E-Ray", 0x20, 0x35, k, 4)) return -1;
     }
     if (helper) {
-        uint32_t k2[4] = {1, 4u | 3u << 8 | (fr_key + 1) << 16, 1u << 24, 8u | 1u << 8};   // Fujitsu coldstart CC, key slot + 1
+        uint32_t k2[4] = {1, (keych == 2 ? 8u : 4u) | 3u << 8 | (fr_key + 1) << 16, 1u << 24, 8u | 1u << 8};   // Fujitsu coldstart CC, key slot + 1 (4 = A, 8 = B: guess)
         if (frcmd("startup frame Fujitsu", 0x20, 0x35, k2, 4)) return -1;
     }
     if (spy) { memset(p, 0, sizeof p); p[0] = 1; p[1] = 1; p[2] = 1; if (frcmd("spy", 0x1C, 0x65, p, 3)) return -1; }
@@ -165,7 +172,7 @@ static int fr_setup(void)
     memset(p, 0, sizeof p);
     if (frcmd("activate", 0x10, 0x02, p, 0)) return -1;
     fr_on = 1;
-    fprintf(stderr, "vn7600d: FlexRay channel A active (%s, %u kbit/s), events -> udp %s\n",
+    fprintf(stderr, "vn7600d: FlexRay channel %s active (%s, %u kbit/s), events -> udp %s\n", fr_chmask == 3 ? "A+B" : fr_chmask == 2 ? "B" : "A",
             spy ? "spy, receive only" : helper ? "coldstart helper E-Ray+Fujitsu" : cold ? "coldstart node" : sync ? "sync node" : "integrating", c[1], fr_udp);
     return 0;
 }
@@ -249,15 +256,16 @@ static int load_firmware(void)
     if (libusb_claim_interface(h, 0)) { free(blk); return -1; }
     const uint32_t chunk = 0x3C0;
     static uint8_t b[0x24 + 0x3C0 + 4], in[512];
+    { int t; while (!libusb_bulk_transfer(h, 0x81, in, sizeof in, &t, 100)) {} }   // drop stale replies
     for (long off = 0; off < n; off += chunk) {
         uint32_t cs = (n - off < chunk) ? (uint32_t)(n - off) : chunk, len = (cs + 0x27) & ~3u;
         memset(b, 0, len); le(b, 0, len); le(b, 4, 0x40); le(b, 0x10, 1); le(b, 0x14, 1);
         le(b, 0x18, 0xA0100000u); le(b, 0x1C, 0xA0100000u + (uint32_t)off); le(b, 0x20, cs);
         memcpy(b + 0x24, blk + off, cs);
-        int t = 0;
-        if (libusb_bulk_transfer(h, 0x01, b, (int)len, &t, 3000) ||
-            libusb_bulk_transfer(h, 0x81, in, sizeof in, &t, 3000) || g32(in, 4) != 0xC0) {
-            fprintf(stderr, "vn7600d: firmware download failed at %ld\n", off);
+        int t = 0, rw = 0, rr = 0;
+        if ((rw = libusb_bulk_transfer(h, 0x01, b, (int)len, &t, 3000)) ||
+            (rr = libusb_bulk_transfer(h, 0x81, in, sizeof in, &t, 3000)) || g32(in, 4) != 0xC0) {
+            fprintf(stderr, "vn7600d: firmware download failed at %ld (write %d, read %d, reply 0x%X)\n", off, rw, rr, rr ? 0 : g32(in, 4));
             free(blk); return -1;
         }
     }
@@ -351,6 +359,13 @@ static void *rx_thread(void *arg)
                 snprintf(line, sizeof line, "PULSE VN7600 src=0x%02X t=%llu hz=52000000 host=%llu", e[0x0C], (unsigned long long)ts_unwrap(g32(e, 0x14)), mono_ns());
                 ts_send(line);
             }
+            if (tag == 0x0100 && sz >= 0x28 && trx_log_until) {
+                // answer to 0x60 (verified 2026-12-20, lab VN7600 3x CANpiggy 1051cap + FRpiggy 1082cap): one event per slot,
+                // +0x18 slot 0..4, +0x1C flags?, +0x24 u16 class (0x11 CAN piggy, 0x12 FlexRay piggy, 0x01 slot 0), +0x26 u16 subtype
+                unsigned cls = e[0x24] | e[0x25] << 8, sub = e[0x26] | e[0x27] << 8;
+                fprintf(stderr, "vn7600d: transceiver slot %u: class 0x%02X%s subtype %u (flags 0x%X)\n", g32(e, 0x18), cls,
+                        cls == 0x11 ? " CAN piggy" : cls == 0x12 ? " FlexRay piggy" : "", sub, g32(e, 0x1C));
+            }
             if (raw_debug && !(fr_on && e[0x0C] == 2 && tag >= 0x80 && tag <= 0x8F)) {  // reverse engineering: every non-FR-frame event
                 fprintf(stderr, "vn7600d: raw tag=0x%04X size=%d:", tag, sz);
                 for (int i = 0; i < sz && i < 64; i++) fprintf(stderr, " %02X", e[i]);
@@ -387,7 +402,7 @@ int main(int argc, char **argv)
 {
     int opt;
     raw_debug = getenv("VN_RAWDEBUG") != NULL;
-    while ((opt = getopt(argc, argv, "b:n:v:f:lF:M:U:K:WY:")) != -1) {
+    while ((opt = getopt(argc, argv, "b:n:v:f:lF:M:U:K:WY:C:")) != -1) {
         if (opt == 'b') bitrate = (uint32_t)strtoul(optarg, 0, 0);
         else if (opt == 'n') nch = atoi(optarg);
         else if (opt == 'v') vbase = atoi(optarg);
@@ -397,9 +412,10 @@ int main(int argc, char **argv)
         else if (opt == 'M') fr_mode = optarg;
         else if (opt == 'K') fr_key = (unsigned)strtoul(optarg, NULL, 0);
         else if (opt == 'W') fr_wakeup = 1;
+        else if (opt == 'C') fr_chmask = (strchr(optarg, 'A') || strchr(optarg, 'a') ? 1u : 0u) | (strchr(optarg, 'B') || strchr(optarg, 'b') ? 2u : 0u);
         else if (opt == 'U') fr_udp = optarg;
         else if (opt == 'Y') sync_udp = optarg;
-        else { fprintf(stderr, "usage: vn7600d [-b bitrate] [-n 1..3] [-v vbase] [-f fwblock] [-l] [-F clustercfg [-M cold-helper|cold|sync|normal|spy] [-K slot] [-W] [-U host:port]] [-Y host:port|off]\n"); return 2; }
+        else { fprintf(stderr, "usage: vn7600d [-b bitrate] [-n 1..3] [-v vbase] [-f fwblock] [-l] [-F clustercfg [-M cold-helper|cold|sync|normal|spy] [-K slot] [-W] [-C A|B|AB] [-U host:port]] [-Y host:port|off]\n"); return 2; }
     }
     if (nch < 1 || nch > MAXCH) nch = MAXCH;
     if (strcmp(sync_udp, "off")) {
@@ -455,6 +471,12 @@ int main(int argc, char **argv)
     write_map();
 
     pthread_t rt; pthread_create(&rt, NULL, rx_thread, NULL);
+    if (!getenv("VN_NO_TRXINFO")) {   // 0x60 GetTransceiverInfo, mask 0xF = all channels (read-only; Vector driver at card setup)
+        uint32_t m[1] = {0xF};
+        trx_log_until = 1;
+        int tr = cmd(0x14, 0x60, m, 1);
+        fprintf(stderr, "vn7600d: transceiver info request (0x60): result %d\n", tr);
+    }
     struct pollfd pf[MAXCH];
     uint8_t trans = 0;
     while (running) {

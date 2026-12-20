@@ -1,0 +1,4 @@
+{
+  "BrakeStatus": {"profile": "P01", "data_id": 291, "crc_bit": 0, "counter_bit": 8},
+  "EngineSpeed": {"profile": "counter", "counter_bit": 24, "bits": 8}
+}

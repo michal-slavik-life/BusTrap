@@ -3,5 +3,6 @@
 #   -M normal = pripojit se k bezicimu clusteru (vychozi; v laboratori cluster rozjizdi VN7600)
 #   -M cold   = startovaci ramec ve slotu 1 (potrebuje druhy coldstart uzel)
 #   -U HOST:PORT = FlexRay udalosti jako UDP textove radky (vychozi 127.0.0.1:29601)
-#   -T HOST:PORT = prikazy pro vysilani FlexRay (vychozi 127.0.0.1:29611): "TX slot=5 data=1122 [mode=cyclic|single]", "STOP slot=5"
-VN7610D_ARGS="-b 500000 -F /usr/local/share/vn7610d/fr10m5ms.cfg -M normal -U 127.0.0.1:29601 -T 127.0.0.1:29611"
+#   fr10m5ms-dyn.cfg = laboratorni cluster, VN7610 smi vysilat i v dynamickem segmentu (do 16 bajtu, sloty 61..260)
+#   -T HOST:PORT = prikazy pro vysilani FlexRay (vychozi 127.0.0.1:29611): "TX slot=5 data=1122 [mode=cyclic|single] [base=B rep=R]", "STOP slot=5", "REMOVE slot=5"
+VN7610D_ARGS="-b 500000 -F /usr/local/share/vn7610d/fr10m5ms-dyn.cfg -M normal -U 127.0.0.1:29601 -T 127.0.0.1:29611"

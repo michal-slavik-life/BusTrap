@@ -23,9 +23,14 @@
 //   -Y host:port     time sync lines as UDP (pulses and CAN frames with device time; default 127.0.0.1:29620, 'off' = none)
 //   -U host:port     FlexRay events as UDP text lines (default 127.0.0.1:29601)
 //   -T host:port     FlexRay TX commands as UDP text lines (default 127.0.0.1:29611):
-//                      "TX slot=5 data=11223344 [mode=cyclic|single]"   "STOP slot=5" (null frame from then on)
-//                    Static slots only, channel A, payload padded/cut to gPayloadLengthStatic. A frame stays
-//                    configured in the device until it is power-cycled (no removal known yet).
+//                      "TX slot=5 data=11223344 [mode=cyclic|single] [base=B rep=R]"   "STOP slot=5 [base=B rep=R]"
+//                      "REMOVE slot=5 [base=B rep=R]" (frame deactivation: the slot is free again, no null frames)
+//                    base/rep = cycle multiplexing (sent in cycles where cycle % rep == base; rep 1,2,4..64, default
+//                    base=0 rep=1); one slot can carry several frames with different base cycles. mode=single sends
+//                    once, then null frames. STOP = null frame from then on.
+//                    Static slots: payload padded/cut to gPayloadLengthStatic. Dynamic slots (gNumberOfStaticSlots+1 ..
+//                    + gNumberOfMinislots): variable length up to pMaxPayloadLengthDynamic of the config. Channel A. A frame stays
+//                    configured until REMOVE or a device power cycle.
 // Firmware: set JCAN_FW_MAIN and JCAN_FW_FPGA to files extracted from vn1640.sys.
 #include <linux/can.h>
 #include <linux/can/raw.h>
@@ -151,7 +156,7 @@ int main(int argc, char** argv) {
 
   // FlexRay (VN7610, channel A) next to CAN. Commands of class 0x0005 (vault: VN7610 FlexRay), result at +0x0C.
   bool fr_on = false;
-  uint32_t fr_payload = 16, fr_static_slots = 0;
+  uint32_t fr_payload = 16, fr_static_slots = 0, fr_dyn_payload = 0, fr_minislots = 0;
   int fr_sock = -1;
   bool fr_spy = false;
   sockaddr_in fr_addr{};
@@ -173,10 +178,16 @@ int main(int argc, char** argv) {
     // startup attribute (XL_FR_MODE_*): 0 none, 1 wakeup, 2 coldstart leading, 4 wakeup + coldstart leading
     const uint32_t attr = cold ? (fr_wakeup ? 4u : 2u) : (fr_wakeup ? 1u : 0u);
     const uint32_t frame_flags = cold ? 3u : 2u;  // bit0 startup, bit1 sync
+    // transceiver 0x50437 {+0x10 FlexRay channel mask (3 = A+B), +0x14 mode encoded as by vn7610.sys (normal = 9)}: the Vector
+    // driver sends {3, 9} at activation; {2, 1} (used before 2026-12-20) left channel B off. VN_FR_TRX="a,b" overrides (lab)
+    std::vector<uint32_t> trx{3, 9};
+    uint32_t keych = 1;  // channel mask of the key slot frame; VN_FR_KEYCH overrides (lab: sync only on B)
+    if (const char* k = std::getenv("VN_FR_KEYCH")) keych = static_cast<uint32_t>(std::atoi(k)) & 3u;
+    if (const char* t = std::getenv("VN_FR_TRX")) { unsigned a0, a1; if (std::sscanf(t, "%u,%u", &a0, &a1) == 2) trx = {a0, a1}; }
     if (cfg.size() != 79) std::fprintf(stderr, "vn1640d: FlexRay config %s needs 79 values (got %zu), FlexRay off\n", fr_cfg.c_str(), cfg.size());
-    else if (frcmd("transceiver", 0x50437, 0x18, {2, 1}) && frcmd("cluster config", 0x50433, 0x154, cfg) &&
+    else if (frcmd("transceiver", 0x50437, 0x18, trx) && frcmd("cluster config", 0x50433, 0x154, cfg) &&
              (spy ? frcmd("spy", 0x50465, 0x1C, {1, 1, 1})
-                  : ((!(cold || sync) || frcmd("key slot frame", 0x50435, 0x20, {0, 1u | frame_flags << 8 | fr_key << 16, 1u << 24, 8u | 1u << 8})) &&
+                  : ((!(cold || sync) || frcmd("key slot frame", 0x50435, 0x20, {0, keych | frame_flags << 8 | fr_key << 16, 1u << 24, 8u | 1u << 8})) &&
                      frcmd("mode", 0x50434, 0x90, {0, attr}))) &&
              frcmd("activate", 0x50402, 0x10, {})) {
       fr_spy = spy;
@@ -185,10 +196,29 @@ int main(int argc, char** argv) {
       std::sscanf(fr_udp.c_str(), "%63[^:]:%d", host, &port);
       fr_addr.sin_family = AF_INET; fr_addr.sin_port = htons(static_cast<uint16_t>(port));
       if (inet_pton(AF_INET, host, &fr_addr.sin_addr) == 1) fr_sock = socket(AF_INET, SOCK_DGRAM, 0);
-      std::fprintf(stderr, "vn1640d: %s FlexRay channel A active (%s, %u kbit/s), events -> udp %s, tx commands <- udp %s\n", model.c_str(), spy ? "spy, receive only" : cold ? "coldstart node" : sync ? "sync node" : "integrating", cfg[1], fr_udp.c_str(), fr_txudp.c_str());
+      std::fprintf(stderr, "vn1640d: %s FlexRay channel %s active (%s, %u kbit/s), events -> udp %s, tx commands <- udp %s\n", model.c_str(), cfg[31] == 3 ? "A+B" : cfg[31] == 2 ? "B" : "A", spy ? "spy, receive only" : cold ? "coldstart node" : sync ? "sync node" : "integrating", cfg[1], fr_udp.c_str(), fr_txudp.c_str());
       fr_payload = cfg[13] * 2;
       fr_static_slots = cfg[11];
+      fr_dyn_payload = cfg[43] * 2;  // pMaxPayloadLengthDynamic (words); 0 = this node sends no dynamic frames
+      fr_minislots = cfg[10];
     } else std::fprintf(stderr, "vn1640d: FlexRay not started, CAN keeps running\n");
+  }
+  // Piggy / transceiver type per channel: GET_TRANSCEIVER_INFO 0x2002e (read-only, as the Vector driver sends at channel
+  // open), answered by TRX_INFO events (tag 0x0006): +0x0D channel, +0x18 XL_TRANSCEIVER_TYPE, +0x1C bus type,
+  // +0x20 flags (bit1 not present, bit2 bus type mismatch, bit3 not supported), +0x2C hw revision. VN7610: fixed, not asked.
+  hw.on_trx_info = [&](const uint8_t* e, uint16_t sz) {
+    if (sz < 0x30) return;
+    uint32_t type, bus, fl, rev; std::memcpy(&type, e + 0x18, 4); std::memcpy(&bus, e + 0x1C, 4); std::memcpy(&fl, e + 0x20, 4); std::memcpy(&rev, e + 0x2C, 4);
+    static const std::map<uint32_t, const char*> names = {{0x0101, "PB_CAN_251"}, {0x0103, "PB_CAN_1054"}, {0x011B, "PB_CAN_1050"},
+      {0x0131, "PB_LIN_7259_MAG"}, {0x013B, "PB_CAN_1054_MAG"}, {0x013C, "CAN_1051_CAP_FIX"}, {0x013F, "PB_CAN_1051_CAP"}, {0x0201, "PB_FR_1080"}, {0x0202, "PB_FR_1080_MAG"}};
+    auto it = names.find(type);
+    std::fprintf(stderr, "vn1640d: %s transceiver ch%u: type 0x%04X%s%s bus 0x%X hwrev 0x%04X%s%s%s\n", model.c_str(), e[0x0D], type,
+                 it != names.end() ? " " : "", it != names.end() ? it->second : "", bus, rev & 0xFFFF,
+                 (fl & 2) ? ", not present" : "", (fl & 4) ? ", bus type mismatch" : "", (fl & 8) ? ", not supported" : "");
+  };
+  if (model != "VN7610" && !std::getenv("VN_NO_TRXINFO")) {
+    std::vector<uint8_t> q(0x10, 0); uint32_t l = 0x10, id = 0x2002e; std::memcpy(&q[0], &l, 4); std::memcpy(&q[4], &id, 4);
+    if (!hw.raw_cmd(q.data(), 0x10)) std::fprintf(stderr, "vn1640d: transceiver info request failed\n");
   }
   hw.on_fr_event = [&](const uint8_t* e, uint16_t sz) {
     static const std::map<uint32_t, const char*> poc = {{0x00, "DEFAULT_CONFIG"}, {0x01, "READY"}, {0x02, "NORMAL_ACTIVE"}, {0x03, "NORMAL_PASSIVE"},
@@ -243,7 +273,7 @@ int main(int argc, char** argv) {
         std::fprintf(mf, "    {\"hw\": \"CH%d\", \"vcan\": \"%s%d\", \"bitrate\": %u, \"listen_only\": %s, \"state\": \"%s\"}%s\n",
                      ch + hwoff + 1, prefix.c_str(), ch + vbase, bps_of(ch), listen[ch] ? "true" : "false", active[ch] ? "active" : "not_detected", ch + 1 < nch ? "," : "");
       std::fprintf(mf, "  ],\n  \"flexray\": ");
-      if (fr_on) std::fprintf(mf, "{\"hw\": \"FR-A\", \"mode\": \"%s\", \"udp\": \"%s\", \"format\": \"text lines: FR %s <A|B> <rx|txack|spy> slot= cycle= flags= len= [hcrc= fcrc=] data= | FR %s status 0xNN NAME | FR %s symbol 0xNN\", \"tx_udp\": \"%s\", \"tx_format\": \"TX slot=N data=HEX [mode=cyclic|single] | STOP slot=N\"}\n}\n", fr_mode.c_str(), fr_udp.c_str(), model.c_str(), model.c_str(), model.c_str(), fr_spy ? "" : fr_txudp.c_str());
+      if (fr_on) std::fprintf(mf, "{\"hw\": \"FR-A\", \"mode\": \"%s\", \"udp\": \"%s\", \"format\": \"text lines: FR %s <A|B> <rx|txack|spy> slot= cycle= flags= len= [hcrc= fcrc=] data= | FR %s status 0xNN NAME | FR %s symbol 0xNN\", \"tx_udp\": \"%s\", \"tx_format\": \"TX slot=N data=HEX [mode=cyclic|single] [base=B rep=R] | STOP slot=N [base=B rep=R] | REMOVE slot=N [base=B rep=R]; optional ch=A|B|AB (default A)\"}\n}\n", fr_mode.c_str(), fr_udp.c_str(), model.c_str(), model.c_str(), model.c_str(), fr_spy ? "" : fr_txudp.c_str());
       else std::fprintf(mf, "null\n}\n");
       std::fclose(mf);
       std::rename((map_path + ".tmp").c_str(), map_path.c_str());
@@ -258,9 +288,22 @@ int main(int argc, char** argv) {
   int fr_txsock = -1;
   if (fr_on && !fr_spy) {
     const std::string slot_file = std::string(std::getenv("VECTOR_MAP_DIR") ? std::getenv("VECTOR_MAP_DIR") : "/run/vector") + "/vn7610-frtx-slots";
-    std::map<unsigned, unsigned> slot_buf;  // slot -> buffer index, valid until the device is power-cycled
+    // key = slot | base << 16 | rep << 24 -> buffer index, valid until the device is power-cycled
+    std::map<uint64_t, unsigned> slot_buf;   // key slot | base << 16 | rep << 24 | channel mask << 32
+    unsigned next_bi = 0;  // buffers are never deleted in the device, so indices are not reused (file line "0 <next> 0 1")
     if (hw.fw_downloaded()) std::remove(slot_file.c_str());
-    else if (FILE* f = std::fopen(slot_file.c_str(), "r")) { unsigned sl, bi; while (std::fscanf(f, "%u %u", &sl, &bi) == 2) slot_buf[sl] = bi; std::fclose(f); }
+    else if (FILE* f = std::fopen(slot_file.c_str(), "r")) {
+      char ln[128];
+      while (std::fgets(ln, sizeof ln, f)) {
+        unsigned sl = 0, bi = 0, ba = 0, re = 1;
+        unsigned chm = 1;
+        if (std::sscanf(ln, "%u %u %u %u %u", &sl, &bi, &ba, &re, &chm) >= 2) {
+          if (sl == 0) next_bi = std::max(next_bi, bi);
+          else { slot_buf[sl | ba << 16 | re << 24 | uint64_t{chm} << 32] = bi; next_bi = std::max(next_bi, bi + 1); }
+        }
+      }
+      std::fclose(f);
+    }
     char host[64] = "127.0.0.1"; int tport = 29611;
     std::sscanf(fr_txudp.c_str(), "%63[^:]:%d", host, &tport);
     sockaddr_in ta{}; ta.sin_family = AF_INET; ta.sin_port = htons(static_cast<uint16_t>(tport));
@@ -269,7 +312,14 @@ int main(int argc, char** argv) {
       timeval tv{0, 200000}; setsockopt(fr_txsock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
       if (bind(fr_txsock, reinterpret_cast<sockaddr*>(&ta), sizeof ta) < 0) { std::fprintf(stderr, "vn1640d: FlexRay TX: cannot bind udp %s\n", fr_txudp.c_str()); close(fr_txsock); fr_txsock = -1; }
     }
-    if (fr_txsock >= 0) fr_tx_thread = std::thread([&, slot_file, slot_buf]() mutable {
+    if (fr_txsock >= 0) fr_tx_thread = std::thread([&, slot_file, slot_buf, next_bi]() mutable {
+      auto save = [&] {
+        if (FILE* f = std::fopen(slot_file.c_str(), "w")) {
+          std::fprintf(f, "0 %u 0 1\n", next_bi);
+          for (auto& [k2, b2] : slot_buf) std::fprintf(f, "%u %u %u %u %u\n", unsigned(k2 & 0xFFFF), b2, unsigned((k2 >> 16) & 0xFF), unsigned((k2 >> 24) & 0xFF), unsigned(k2 >> 32));
+          std::fclose(f);
+        }
+      };
       auto put = [](std::vector<uint8_t>& b, size_t o, uint32_t v) { std::memcpy(&b[o], &v, 4); };
       auto fifo = [&](std::vector<uint8_t> p) {
         std::vector<uint8_t> w(4 + p.size(), 0);
@@ -292,33 +342,57 @@ int main(int argc, char** argv) {
         if (n <= 0) continue;
         line[n] = 0;
         unsigned slot = 0; char hex[1100] = "", mode[16] = "cyclic";
-        bool stop = std::strncmp(line, "STOP", 4) == 0, tx = std::strncmp(line, "TX", 2) == 0;
+        bool stop = std::strncmp(line, "STOP", 4) == 0, tx = std::strncmp(line, "TX", 2) == 0, remove = std::strncmp(line, "REMOVE", 6) == 0;
         if (const char* q = std::strstr(line, "slot=")) slot = static_cast<unsigned>(std::strtoul(q + 5, nullptr, 0));
         if (const char* q = std::strstr(line, "data=")) std::sscanf(q + 5, "%1099[0-9A-Fa-f]", hex);
         if (const char* q = std::strstr(line, "mode=")) std::sscanf(q + 5, "%15[a-z]", mode);
-        if ((!tx && !stop) || slot < 1 || (fr_static_slots && slot > fr_static_slots)) { std::fprintf(stderr, "vn1640d: FlexRay TX: ignored \"%.80s\" (static slots 1..%u)\n", line, fr_static_slots); continue; }
-        std::vector<uint8_t> d(fr_payload, 0);
+        unsigned base = 0, rep = 1;
+        if (const char* q = std::strstr(line, "base=")) base = static_cast<unsigned>(std::strtoul(q + 5, nullptr, 0));
+        if (const char* q = std::strstr(line, "rep=")) rep = static_cast<unsigned>(std::strtoul(q + 4, nullptr, 0));
+        unsigned chm = 1;   // ch=A|B|AB: FlexRay channel(s) of the frame
+        if (const char* q = std::strstr(line, "ch=")) { char cs[4] = ""; std::sscanf(q + 3, "%3[ABab]", cs); chm = (std::strpbrk(cs, "Aa") ? 1u : 0u) | (std::strpbrk(cs, "Bb") ? 2u : 0u); if (!chm) chm = 1; }
+        bool rep_ok = rep >= 1 && rep <= 64 && (rep & (rep - 1)) == 0 && base < rep;
+        const bool dyn = fr_static_slots && slot > fr_static_slots;
+        const bool slot_ok = slot >= 1 && (!dyn || (fr_dyn_payload && slot <= fr_static_slots + fr_minislots));
+        if ((!tx && !stop && !remove) || !rep_ok || !slot_ok) { std::fprintf(stderr, "vn1640d: FlexRay TX: ignored \"%.80s\" (static slots 1..%u, dynamic %u..%u if pMaxPayloadLengthDynamic > 0 (now %u bytes), rep 1,2,4..64, base < rep)\n", line, fr_static_slots, fr_static_slots + 1, fr_static_slots + fr_minislots, fr_dyn_payload); continue; }
+        const uint64_t key = slot | base << 16 | rep << 24 | uint64_t{chm} << 32;
+        // static: payload padded/cut to gPayloadLengthStatic; dynamic: variable length (even, up to pMaxPayloadLengthDynamic)
+        const uint32_t maxlen = dyn ? fr_dyn_payload : fr_payload;
+        size_t want = dyn ? std::min<size_t>((std::strlen(hex) / 2 + 1) & ~size_t{1}, maxlen) : fr_payload;
+        std::vector<uint8_t> d(want, 0);
         for (size_t i = 0; hex[2 * i] && hex[2 * i + 1] && i < d.size(); ++i) { unsigned v; std::sscanf(hex + 2 * i, "%2x", &v); d[i] = static_cast<uint8_t>(v); }
-        auto it = slot_buf.find(slot);
+        auto it = slot_buf.find(key);
+        if (remove) {
+          // tag 4 frame deactivation (vn7610.sys frHandlePduFrameDeactivation, mode 1): {channel A, slot, offset, repetition}
+          std::vector<uint8_t> r(0x28, 0);
+          put(r, 0, 0x28); put(r, 4, 4); put(r, 8, 1); put(r, 0x10, 1); put(r, 0x18, 1);
+          put(r, 0x20, chm); r[0x24] = static_cast<uint8_t>(slot); r[0x25] = static_cast<uint8_t>(slot >> 8); r[0x26] = static_cast<uint8_t>(base); r[0x27] = static_cast<uint8_t>(rep);
+          if (!fifo(r)) { std::fprintf(stderr, "vn1640d: FlexRay TX: remove slot %u failed (USB write)\n", slot); continue; }
+          if (it != slot_buf.end()) slot_buf.erase(it);
+          save();
+          std::fprintf(stderr, "vn1640d: FlexRay TX: slot %u base %u rep %u ch %u removed\n", slot, base, rep, chm);
+          continue;
+        }
         if (stop) { if (it != slot_buf.end()) data_update(it->second, d, 0); continue; }
         bool ok = true;
         if (it == slot_buf.end()) {
-          unsigned bi = 0; for (auto& [s2, b2] : slot_buf) bi = std::max(bi, b2 + 1);
-          uint32_t len = (fr_payload + 0x33) & ~7u;
+          unsigned bi = next_bi;
+          uint32_t len = (maxlen + 0x33) & ~7u;
           std::vector<uint8_t> b(len, 0);  // tag 1 buffer create
-          put(b, 0, len); put(b, 4, 1); put(b, 8, 1); put(b, 0x10, bi); put(b, 0x14, fr_payload); put(b, 0x18, fr_payload); put(b, 0x1C, 0x30);
+          put(b, 0, len); put(b, 4, 1); put(b, 8, 1); put(b, 0x10, bi); put(b, 0x14, maxlen); put(b, 0x18, maxlen); put(b, 0x1C, 0x30);
           std::memcpy(&b[0x2C], d.data(), d.size());
           std::vector<uint8_t> c(0x30, 0);  // tag 2 slot config: static, channel A, offset 0, repetition 1
-          put(c, 0, 0x30); put(c, 4, 2); put(c, 8, 1); put(c, 0x10, 0x80000000u); put(c, 0x14, 1); put(c, 0x18, 1); put(c, 0x1C, 5);
-          put(c, 0x20, 1); c[0x24] = static_cast<uint8_t>(slot); c[0x25] = static_cast<uint8_t>(slot >> 8); c[0x26] = 0; c[0x27] = 1;
+          put(c, 0, 0x30); put(c, 4, 2); put(c, 8, 1); put(c, 0x10, 0x80000000u); put(c, 0x14, 1); put(c, 0x18, 1); put(c, 0x1C, dyn ? 3 : 5);  // |4 static, |2 dynamic
+          put(c, 0x20, chm); c[0x24] = static_cast<uint8_t>(slot); c[0x25] = static_cast<uint8_t>(slot >> 8); c[0x26] = static_cast<uint8_t>(base); c[0x27] = static_cast<uint8_t>(rep);
           put(c, 0x28, bi); c[0x2C] = 0xFF; c[0x2D] = 0xFF; c[0x2F] = 3;
           ok = fifo(b) && fifo(c);
           if (ok) {
-            slot_buf[slot] = bi;
-            if (FILE* f = std::fopen(slot_file.c_str(), "w")) { for (auto& [s2, b2] : slot_buf) std::fprintf(f, "%u %u\n", s2, b2); std::fclose(f); }
-            std::fprintf(stderr, "vn1640d: FlexRay TX: slot %u configured (buffer %u)\n", slot, bi);
+            slot_buf[key] = bi;
+            next_bi = bi + 1;
+            save();
+            std::fprintf(stderr, "vn1640d: FlexRay TX: slot %u base %u rep %u configured (buffer %u)\n", slot, base, rep, bi);
           }
-          it = slot_buf.find(slot);
+          it = slot_buf.find(key);
         }
         if (!ok || it == slot_buf.end() || !data_update(it->second, d, std::strcmp(mode, "single") == 0 ? 0x30 : 0x20))
           std::fprintf(stderr, "vn1640d: FlexRay TX: slot %u failed (USB write)\n", slot);
